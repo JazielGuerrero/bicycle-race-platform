@@ -279,11 +279,11 @@ PATCH /api/v1/entries/{entry_id}
 
 The server determines the stored outcome:
 
-At/before C: withdraw.
-
-After C and before S: disqualified.
-
-At/after S: reject.
+| Withdrawal time | Outcome |
+| --- | --- |
+| At or before the registration deadline | Store `withdraw`. |
+| After the registration deadline and strictly before the scheduled start | Store `disqualified`. |
+| At or after the scheduled start | Reject with `409 WITHDRAWAL_CLOSED`. |
 
 Clients cannot directly assign disqualified.
 
@@ -437,15 +437,15 @@ Private Edition/document/result reads return 404 for unauthorized readers. Authe
 
 ## 9. Deadlines and retries
 
-All deadline decisions use server time after transactional locks. `S` is the scheduled start, `E` is the scheduled end, and `C` is the registration deadline. `C` is 00:00 UTC on the date obtained by subtracting 14 calendar days from the local calendar date of `S` in `time_zone`; it is not `S` minus 336 hours.
+All deadline decisions use server time after transactional locks. The registration deadline is 00:00 UTC on the date obtained by subtracting 14 calendar days from the local calendar date of the scheduled start in `time_zone`; it is not calculated by subtracting 336 hours from the scheduled start.
 
-Schedules retain an IANA time-zone name. `E` must be strictly after `S` on the same local calendar date. Nonexistent local times are rejected; ambiguous times require explicit disambiguation.
+Schedules retain an IANA time-zone name. The scheduled end must be strictly after the scheduled start on the same local calendar date. Nonexistent local times are rejected; ambiguous times require explicit disambiguation.
 
-Publication requires complete setup and `now <= C - 7 days`, measured as full elapsed days. Registration, re-entry and selection replacement require `now < C`. At `C`, a published nonfinal Edition is confirmed automatically, regardless of minimum Team participation. Results, results-document writes and completion require `now > S`; passing `E` does not complete the Edition.
+Publication requires complete setup and at least seven full elapsed days remaining before the registration deadline; exactly seven days is accepted. Registration, re-entry and selection replacement are permitted only strictly before the registration deadline. At the registration deadline, a published nonfinal Edition is confirmed automatically, regardless of minimum Team participation. Results, results-document writes and completion are permitted only strictly after the scheduled start. Reaching the scheduled end does not complete the Edition.
 
-A selected Rider cannot participate in another entry in the same Edition or another noncancelled Edition whose schedule overlaps inclusively (`other.S <= E` and `other.E >= S`). Withdrawn and disqualified entries do not reserve capacity or cause conflicts. Rider identity is determined by resource ID, never by matching names.
+A selected Rider cannot participate in another entry in the same Edition or another noncancelled Edition whose schedule overlaps this Edition. Schedules overlap when the other Edition starts at or before this Edition ends and ends at or after this Edition starts, including when one starts exactly as the other ends. Withdrawn and disqualified entries do not reserve capacity or cause conflicts. Rider identity is determined by resource ID, never by matching names.
 
-Team and Rider names in entries follow profile edits only while the Edition is nonfinal and `now < C`. At `C` they remain frozen; cancellation freezes them immediately. Profile and roster changes cannot delete locked selections. Published setup retains the responsible Organiser identity as published.
+Team and Rider names in entries follow profile edits only while the Edition is nonfinal and the registration deadline has not been reached. At the registration deadline they remain frozen; cancellation freezes them immediately. Profile and roster changes cannot delete locked selections. Published setup retains the responsible Organiser identity as published.
 
 Responses expose the computed registration deadline.
 

@@ -7,20 +7,20 @@ Review draft, revised 22 December 2026. Incorporates the current product-definit
 ```mermaid
 flowchart LR
     B[Preact + Signals + HeroUI] -->|JSON and multipart| W[Web: static SPA + same-origin API proxy]
-    W --> A[FastAPI: schemas, sessions, uploads, downloads]
+    W --> A[FastAPI: REST API, JWT cookies, uploads, downloads]
     A -->|Parameterised function calls| D[(PostgreSQL: domain functions and data)]
     A --> F[(Private file volume)]
     I[One-shot migration and seed initialiser] --> D
     I --> F
 ```
 
-Use a modular monolith. The web container exposes one localhost port. FastAPI validates HTTP inputs, resolves sessions and manages file I/O; PostgreSQL functions enforce ownership, business rules, reads and mutations. Only the API accesses private attachment bytes. Database and files use named volumes. No scheduler, worker, broker, external account or paid API is required.
+The frontend is a single-page application (SPA) served as static assets. It calls a RESTful FastAPI backend through the same-origin API proxy. Use a modular monolith for the backend. The web container exposes one localhost port. FastAPI validates HTTP inputs and sealed JWT session cookies and manages file I/O; PostgreSQL functions enforce ownership, business rules, reads and mutations. Only the API accesses private attachment bytes. Database and files use named volumes. No scheduler, worker, broker, external account or paid API is required.
 
 **Frontend:** follow attached AGENTS.md and DESIGN.md: `src/config`, `state/<domain>`, `features`, `pages`, `components`. State modules expose one immutable UPPER_CASE object with readonly signals/actions. `_backend.ts` functions call `doRequest`, preserve DTOs and leave transformation to state actions. Expected failures use Result values; log errors without sensitive payloads. Features/pages own form, loading and modal state using Signals; pages compose features, shared components remain stateless, and feature-private components stay local. Follow the attachment's arrow functions, named exports, naming, action ordering and dependency review. Backend rules remain authoritative; frontend checks provide feedback.
 
 Use Preact 11, Signals and React compatibility aliases consistently in Vite, TypeScript and tests. No application useState/useReducer; useEffect handles lifecycle work. Use HeroUI v3 component entry points directly, Typography/Label and default semantic colors. Import Tailwind v4 before `@heroui/styles`; system preference sets data-theme. Follow the attached DESIGN.md's layout/theme rules without adding control wrappers. [Preact Signals](https://preactjs.com/guide/v11/signals/), [React aliases](https://preactjs.com/guide/v11/getting-started/) and [HeroUI setup](https://heroui.com/en/docs/react/getting-started/quick-start). HeroUI officially targets React 19+, so Preact compatibility must be verified with browser checks of forms, Select, Modal, focus and keyboard navigation; it is not a proven support guarantee.
 
-**Backend:** cohesive `auth`, `editions`, `participation`, `results`, `attachments` modules group routers, schemas and services. A small Psycopg gateway invokes an allowlist of named PostgreSQL functions. Versioned SQL migrations own schema, constraints and function definitions. All application data queries, including sessions, are database functions; Python contains parameterised function calls and driver transaction control, not table queries or ORM-generated SQL. Migration DDL is separate. [Psycopg parameter binding](https://www.psycopg.org/psycopg3/docs/basic/params.html).
+**Backend:** cohesive `auth`, `editions`, `participation`, `results`, `attachments` modules group routers, schemas and services. A small Psycopg gateway invokes an allowlist of named PostgreSQL functions. Versioned SQL migrations own schema, constraints and function definitions. All application data queries, including account and ownership lookups, are database functions; Python contains parameterised function calls and driver transaction control, not table queries or ORM-generated SQL. Migration DDL is separate. [Psycopg parameter binding](https://www.psycopg.org/psycopg3/docs/basic/params.html).
 
 | Decision | Alternatives and trade-offs |
 |---|---|
@@ -33,74 +33,76 @@ Use Preact 11, Signals and React compatibility aliases consistently in Vite, Typ
 
 | Entity | Proposed mapping and invariants |
 |---|---|
-| User / Session | Name, unique email identity, password hash, exactly one role; session-token hash, user, expiry and revocation. |
+| User | Name, unique email identity, password hash, exactly one role. Authentication uses a JWT session in a sealed HttpOnly cookie, validated by the API. |
 | Organiser | Name; distinct responsible identity. Edition stores responsible_organiser_id and owner_user_id. Only its owning Organiser user controls the Edition; no delegation workflow. |
-| Edition | Name, edition/year, one_day, owner/Organiser, S/E/time zone, four limits, lifecycle markers, published_at, final_state/final_at, setup attachment. Draft fields other than name/setup PDF may be incomplete. |
+| Edition | Name, edition/year, one_day, owner/Organiser, scheduled start/end and time zone, four limits, lifecycle markers, published_at, final_state/final_at, setup attachment. Draft fields other than name/setup PDF may be incomplete. |
 | Race | edition_id PK/FK, name if supplied, route text. Create with Edition atomically; no independent creation/deletion through API functions, ensuring exactly one. Schedule is projected from Edition. |
 | Team / Rider / RosterMembership | Team and Rider each belong to one Team Lead. Unique Team–Rider association; both must have the same owner. Rider may be in several Teams under that owner. No cross-lead sharing or matching of identical names. |
 | EditionTeamEntry / EntrySelection | Unique(edition,team); representative/lead association; participating/withdraw/disqualified; selection rows unique(entry,rider); copied Team/Rider names and source IDs. Re-entry updates this entry. |
 | TeamResult | Unique(race,entry); outcome finished/did_not_finish. Finished requires positive integer position and positive whole-second duration. DNF requires both absent. Race and entry must refer to the same Edition. |
 | Attachment | Generated private key, filename, byte count, media metadata, owner, readiness. Exactly one setup PDF per Edition and at most one current shared results PDF per Race. All results resolve the shared document through Race. |
 
-Persist S and E only on Edition, with a separate IANA time-zone identifier. C is 00:00 UTC on the date obtained by subtracting 14 calendar days from S's local calendar date. It is not S minus 336 hours. Use timestamptz for instants, retain the named zone separately, reject nonexistent local times and require explicit disambiguation for ambiguous input. E must be strictly after S and both must have the same local calendar date. [PostgreSQL timestamp behavior](https://www.postgresql.org/docs/18/datatype-datetime.html).
+Persist the scheduled start and end only on Edition, with a separate IANA time-zone identifier. The registration deadline is 00:00 UTC on the date obtained by subtracting 14 calendar days from the scheduled start’s local calendar date. It is not calculated by subtracting 336 hours from the scheduled start. Use timestamptz for instants, retain the named zone separately, reject nonexistent local times and require explicit disambiguation for ambiguous input. The scheduled end must be strictly after the scheduled start and both must have the same local calendar date. [PostgreSQL timestamp behavior](https://www.postgresql.org/docs/18/datatype-datetime.html).
 
 Represent durations using arbitrary-precision PostgreSQL numeric with explicit checks `value > 0` and `value = trunc(value)`, not a scale-zero coercion that rounds fractions. API `duration_seconds` is a decimal digit string, e.g. `"16338"` displays `04:32:18`; this avoids JavaScript number limits. Reject decimal/fractional input. No product upper bound or 24-hour duration cap is added. Infrastructure payload limits remain technical limits, not sporting validation. Position permits gaps/ties; never validate its order against duration.
 
-**Freeze without a scheduler:** store Edition-specific copies when an entry/selection is made. Every permitted shared Team/Rider profile update refreshes copies only for nonfinal entries whose C is still in the future, in the same transaction. After C, copies are never refreshed; selection writes are also denied. Thus the copies already contain the latest permitted predeadline values at C, even if services are stopped then. Preserve source IDs but render historical names from copies. Cancellation freezes immediately. Profile/roster changes cannot cascade-delete locked selections. Shared Organiser changes likewise must not rewrite published Edition setup: retain its displayed identity within setup.
+**Freeze without a scheduler:** store Edition-specific copies when an entry/selection is made. Every permitted shared Team/Rider profile update refreshes copies only for nonfinal entries whose registration deadline is still in the future, in the same transaction. At and after the registration deadline, copies are never refreshed; selection writes are also denied. Thus the copies already contain the latest permitted predeadline values at the registration deadline, even if services are stopped then. Preserve source IDs but render historical names from copies. Cancellation freezes immediately. Profile/roster changes cannot cascade-delete locked selections. Shared Organiser changes likewise must not rewrite published Edition setup: retain its displayed identity within setup.
 
 ## 3. State, deadlines and concurrency
 
 ```mermaid
 stateDiagram-v2
-    draft --> planned: Owner publishes complete setup; C minus now >= 7 days
-    planned --> confirmed: Server time reaches C
-    confirmed --> completed: Owner action after S; all prerequisites
+    draft --> planned: Owner publishes complete setup; at least seven full days before registration closes
+    planned --> confirmed: Registration deadline reached
+    confirmed --> completed: Owner action after scheduled start; all prerequisites
     draft --> cancelled: Owner cancels
     planned --> cancelled: Owner cancels
     confirmed --> cancelled: Owner cancels
 ```
 
-Store publication/final-state markers; derive planned versus confirmed from server time and C. Drafts are owner-only. A cancelled draft stays private because published_at is absent; a previously published cancelled Edition stays public. No confirmed-to-planned transition, rescheduling or registration reopening exists.
+Store publication/final-state markers; derive planned versus confirmed from server time and the registration deadline. Drafts are owner-only. A cancelled draft stays private because published_at is absent; a previously published cancelled Edition stays public. No confirmed-to-planned transition, rescheduling or registration reopening exists.
 
 | Action | Rule |
 |---|---|
 | Create/save draft | Name and exactly one setup PDF required at creation; no publication deadline restriction. Remaining setup may be incomplete. |
-| Publish | Owner; complete name/year, responsible identity, schedule/time zone, route text, all limits and setup PDF; now <= C−7 full elapsed days. Equality allowed. |
+| Publish | Owner; complete name/year, responsible identity, schedule/time zone, route text, all limits and setup PDF; at least seven full elapsed days remain before the registration deadline. Exactly seven days is allowed. |
 | Edit setup/document | Owner and draft only. Publication locks schedule, limits, route and setup PDF permanently. |
-| Register/re-enter/select | Published, nonfinal, now < C; ownership, roster, limits, capacity and conflict checks pass. Re-entry only from withdraw. |
-| Withdraw | Participating, nonfinal, now < S. At/before C → withdraw; after C → disqualified. Release active capacity. |
-| Results/results PDF | Owning Organiser, published, nonfinal, now > S. |
-| Complete | Owner, nonfinal, now > S, every participating entry has a valid finished/DNF result and ready shared PDF. No E or minimum-Team prerequisite. |
+| Register/re-enter/select | Published, nonfinal, strictly before the registration deadline; ownership, roster, limits, capacity and conflict checks pass. Re-entry only from withdraw. |
+| Withdraw | Participating, nonfinal, strictly before the scheduled start. At or before the registration deadline, store `withdraw`; after the registration deadline, store `disqualified`. Release active capacity. |
+| Results/results PDF | Owning Organiser, published, nonfinal, strictly after the scheduled start. |
+| Complete | Owner, nonfinal, strictly after the scheduled start, every participating entry has a valid finished/DNF result and ready shared PDF. Reaching the scheduled end or minimum Team count is not a prerequisite. |
 | Cancel | Owner, any nonfinal state. All final-state modifications/reopening denied. |
 
 For correctness with minimal PoC machinery, serialize participation-sensitive mutations using one transaction-scoped PostgreSQL advisory lock, then lock affected Edition/profile rows in stable ID order. This includes registration, selection, withdrawal, cancellation, completion and profile/roster updates. The coarse lock is deliberately simple but limits concurrent writes across Editions; later replace it with consistently ordered per-Rider/Edition locks. Public reads remain concurrent. Read database clock_timestamp once after locks for the decision, never client/request-arrival or transaction-start time. [PostgreSQL locks](https://www.postgresql.org/docs/18/explicit-locking.html), [time functions](https://www.postgresql.org/docs/18/functions-datetime.html).
 
-Under READ COMMITTED, count participating entries after acquiring locks and insert/re-enter atomically. Withdrawn/disqualified entries release capacity. For every selected Rider, reject another participating selection in this Edition or another noncancelled Edition with inclusive overlap (`other.S <= E AND other.E >= S`). Ignore withdrawn/disqualified entries; never compare different Rider IDs by personal data. The shared mutation lock closes cross-Edition check/insert races. Published schedules cannot create new conflicts; compute current conflict alerts on owner reads if needed so resolved alerts disappear without a job or email.
+Under READ COMMITTED, count participating entries after acquiring locks and insert/re-enter atomically. Withdrawn/disqualified entries release capacity. For every selected Rider, reject another participating selection in this Edition or another noncancelled Edition whose schedule overlaps this Edition: the other Edition starts at or before this Edition ends and ends at or after this Edition starts. Touching schedule boundaries count as overlap. Ignore withdrawn/disqualified entries; never compare different Rider IDs by personal data. The shared mutation lock closes cross-Edition check/insert races. Published schedules cannot create new conflicts; compute current conflict alerts on owner reads if needed so resolved alerts disappear without a job or email.
 
 Completion rechecks results/document under the same lock and commits final_state=completed. Public result rows and document metadata use this one committed publication gate; a combined response reads both in one snapshot. No separate published flags or file movement at completion. Requests straddling completion may see different committed states, but cannot expose drafts.
 
 Command functions check actor role/ownership, lifecycle and deadlines. Actor comes from the authenticated API session, never request input. Give runtime DB credentials EXECUTE only on allowlisted functions, not table writes; SECURITY DEFINER functions use a non-login owner, fixed trusted search_path, qualified objects and revoked PUBLIC execution. Migration credentials are separate. Privileged DB operators remain outside application immutability guarantees. [Function security](https://www.postgresql.org/docs/18/sql-createfunction.html).
 
-Psycopg owns commit/rollback. Stable-resource PUT replaces selections/results. For create/publish/withdraw/complete/cancel, an Idempotency-Key receipt stored with the mutation makes retries return the original outcome; different payload reuse returns 409. It must not recalculate an earlier withdrawal after C. [Transactions](https://www.psycopg.org/psycopg3/docs/basic/transactions.html).
+Psycopg owns commit/rollback. Stable-resource PUT replaces selections/results. For create/publish/withdraw/complete/cancel, an Idempotency-Key receipt stored with the mutation makes retries return the original outcome; different payload reuse returns 409. It must not recalculate an earlier withdrawal after the registration deadline. [Transactions](https://www.psycopg.org/psycopg3/docs/basic/transactions.html).
 
 ## 4. API and end-to-end workflow
 
-Paths use `/api/v1`; database functions return typed data/domain failures, mapped by FastAPI to documented DTOs and HTTP errors.
+[docs/api.md](docs/api.md) defines the REST contract, including request and response examples, status codes, access rules and errors. Paths use `/api/v1`; database functions return typed data/domain failures, mapped by FastAPI to documented DTOs and HTTP errors.
 
-| Audience | Principal operations and shapes |
+| Audience | Principal operations |
 |---|---|
-| Account | POST /auth/signup `{name,email,password,role,organiser_name?}` → user summary; immediate acceptance. POST /auth/signin → session cookie/user; GET /auth/session → user/CSRF token; POST /auth/signout revokes. |
-| Organiser owner | POST /editions multipart `{name}` + setup PDF → private draft with Race. PATCH /editions/{id} supplies remaining setup; PUT /editions/{id}/setup-document replaces draft PDF. POST /editions/{id}/publish → planned or completeness/timing errors. POST /editions/{id}/cancel → final. |
-| Team Lead owner | POST /teams and /riders `{name}`; POST /teams/{id}/roster `{rider_id}`; PATCH owned profiles updates permitted open-window copies. GET owner Teams/entries supplies selections/status/conflicts. |
-| Team Lead owner | POST /editions/{id}/entries `{team_id,selected_rider_ids}` → participating entry, representative derived from acting lead. PUT /entries/{id}/selection `{rider_ids}`; POST /entries/{id}/withdraw; POST /entries/{id}/reenter `{rider_ids}` updates the same entry subject to current checks. |
-| Organiser owner | GET /editions/{id}/preparation → participating entries, drafts, missing prerequisites. PUT /races/{id}/results/{entry_id} `{outcome,position?,duration_seconds?}`; PUT /races/{id}/results-document multipart; POST /editions/{id}/complete. |
-| Public | GET /editions and /editions/{id} exclude drafts/private cancellations and return published setup/status/counts/download link. GET /races/{id}/results returns completed results plus shared PDF link. GET /attachments/{id}/download checks current access, including HEAD/range handling. |
+| Account | `POST /users` registers an account; `POST /sessions` sets the sealed JWT cookie; `GET /sessions/current` reads the authenticated user/CSRF token; `DELETE /sessions/current` clears the cookie. |
+| Organiser owner | `POST /organisers` creates a responsible identity. `POST /editions` creates a private draft with its setup PDF and Race. `PATCH /editions/{edition_id}` edits draft setup or requests publication, cancellation or completion through status changes. `PUT /editions/{edition_id}/setup-document` replaces the draft PDF. |
+| Team Lead owner | `POST /teams` and `POST /riders` create profiles; `PATCH /teams/{team_id}` and `PATCH /riders/{rider_id}` update them. `PUT /teams/{team_id}/roster-memberships/{rider_id}` associates an owned Rider with an owned Team. Owner reads expose profiles, rosters and entries. |
+| Team Lead owner | `POST /editions/{edition_id}/entries` registers a Team with `team_id` and `selected_rider_ids`. `PUT /entries/{entry_id}/selection` replaces `selected_rider_ids`. `PATCH /entries/{entry_id}` withdraws or re-enters the same entry. |
+| Organiser owner | `GET /editions/{edition_id}/entries` reads participation. `PUT /races/{race_id}/results/{entry_id}` prepares a result; result GETs expose preparation and missing completion prerequisites. `PUT /races/{race_id}/results-document` manages the shared PDF. |
+| Public | `GET /editions` and `GET /editions/{edition_id}` expose published Editions; `GET /editions/{edition_id}/setup-document` downloads the published setup PDF. Result GETs and `GET /races/{race_id}/results-document` become public at completion. |
 
-Use 401 for missing/expired sessions, 403 for role/ownership failures, 404 for inaccessible public resources, 422 for invalid fields and 409 for lifecycle/deadline/capacity/conflict failures. Shape: `{error:{code,message,fields?,conflicting_rider_ids?,missing_entry_ids?}}`; restrict diagnostic entry/Rider data to the authorised owner. Codes include SETUP_LOCKED, PUBLICATION_TOO_LATE, REGISTRATION_CLOSED, CAPACITY_REACHED, RIDER_CONFLICT, WITHDRAWAL_CLOSED, RESULTS_NOT_OPEN, COMPLETION_INCOMPLETE, FINAL_STATE. Public DTOs omit credentials/private profile information. FastAPI OpenAPI and TypeScript contracts stay aligned.
+Errors use `application/problem+json` with `type`, `title`, `status`, `code` and `instance`, plus permitted field/conflict details. Use 401 for missing/invalid/expired authentication, 403 for role/ownership/CSRF failures, 404 for inaccessible private reads, 422 for invalid fields and 409 for lifecycle/deadline/capacity/conflict failures. The API specification defines the complete code table. Public DTOs omit credentials/private profile information. FastAPI OpenAPI and TypeScript contracts stay aligned.
 
 ## 5. Authentication and attachment boundary
 
-Recommend email/password with opaque server-side PostgreSQL sessions rather than JWT refresh/revocation machinery or external OAuth accounts. Use pwdlib Argon2 as documented by [FastAPI](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/); never implement password hashing primitives. Rotate session IDs at login, store token hashes, enforce expiry/revocation, use generic login failures and bounded attempts. Persist sessions across restarts. HttpOnly/SameSite=Lax cookies, CSRF tokens and Origin checks protect unsafe requests including auth routes. Same-origin proxy avoids permissive credentialed CORS; local HTTP uses explicit localhost settings, with Secure cookies if HTTPS is later introduced. No tokens in localStorage. [OWASP sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html). Authentication enforces ownership despite immediate account/entry acceptance.
+Authentication uses email/password credentials and JWT sessions delivered by the REST API in sealed HttpOnly cookies. Use pwdlib Argon2 as documented by [FastAPI](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/); never implement password hashing primitives. On successful `POST /sessions`, generate a JWT and set the sealed cookie through `Set-Cookie`; return the user summary and CSRF token in JSON. The SPA cannot read the HttpOnly cookie, and the JWT is not returned in the response body. Validate the sealed JWT cookie and its expiry on each authenticated request, and derive the actor from the validated session. Missing, invalid or expired authentication returns `401 AUTHENTICATION_REQUIRED`; invalid credentials return a generic `401 INVALID_CREDENTIALS`. Bound sign-in attempts. `DELETE /sessions/current` expires the cookie and returns `204 No Content`.
+
+The cookie uses `HttpOnly` and `SameSite=Lax`. CSRF protection and Origin checks apply to unsafe requests, including authentication routes. The SPA obtains its authenticated user and CSRF token through `GET /sessions/current`. The same-origin proxy supports browser cookie delivery; local HTTP uses explicit localhost settings, with Secure cookies on HTTPS. No tokens are stored in localStorage. [OWASP sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html). Authentication enforces ownership despite immediate account/entry acceptance.
 
 Both documents are PDF only, maximum 10,485,760 bytes each. Enforce byte limits while streaming, check basic PDF format rather than trusting filename/MIME, and do not verify sporting content/authenticity. [FastAPI UploadFile](https://fastapi.tiangolo.com/tutorial/request-files/). Use generated storage keys outside web root; durably finish bytes before committing ready metadata. Creation associates the required setup PDF atomically with the draft. Replacement writes new bytes then swaps association under lock; keep old bytes until commit. Interrupted writes may leave unreferenced files; safe startup maintenance removes only sufficiently old unreferenced objects.
 
@@ -115,12 +117,12 @@ Seed meaningful fictional data: Jane Doe/Sky Events, John Doe/Blue Heron Cycling
 | Critical rule → design | Required verification |
 |---|---|
 | Private draft/publication → published_at and owner projections | Draft and cancelled-draft discovery/download denied; published cancellation stays public; creation needs only name/PDF; incomplete publication denied. |
-| Publication lead time/setup immutability → command guards | Exactly C−7 days allowed, later denied; every setup field/PDF replacement denied after publication, including limits and schedule. |
-| Schedule/confirmation/freeze → shared schedule, C and copies | E<=S rejected; different local date rejected; time-zone/DST examples; exact C status/selection lock; profile edits before/at/after C; restart across C. |
+| Publication lead time/setup immutability → command guards | Publication exactly seven full days before the registration deadline is allowed, later publication is denied; every setup field/PDF replacement denied after publication, including limits and schedule. |
+| Schedule/confirmation/freeze → shared schedule, registration deadline and copies | Scheduled end at or before scheduled start rejected; different local date rejected; time-zone/DST examples; status/selection lock at the registration deadline; profile edits before, at and after that deadline; restart across the deadline. |
 | Capacity/re-entry → locked active count and unique entry | Parallel last-slot requests yield one acceptance; withdrawal releases place; re-entry may fail if filled; same entry reused; Rider-count limits. |
 | Rider ownership/overlap → ID-based checks under mutation lock | Cross-lead access denied; identical names distinct; same Edition/touching intervals rejected; withdrawn/disqualified/cancelled ignored; parallel cross-Edition registration cannot both pass. |
-| Withdrawal → exact boundary rules | At C withdraw; C+epsilon disqualified; S−epsilon allowed; S denied; replay preserves original outcome. |
-| Team results/completion → outcome constraints and one gate | Zero/fractional duration rejected; large whole seconds round-trip; positive positions/gaps/ties allowed; DNF fields absent; now=S denied, S+epsilon eligible even before E; missing result/PDF blocks. |
+| Withdrawal → exact boundary rules | Withdrawal exactly at the registration deadline stores `withdraw`; just after it stores `disqualified`; withdrawal just before the scheduled start is allowed and exactly at the start is denied; replay preserves original outcome. |
+| Team results/completion → outcome constraints and one gate | Zero/fractional duration rejected; large whole seconds round-trip; positive positions/gaps/ties allowed; DNF fields absent; results and completion exactly at the scheduled start denied, just after the start eligible even before the scheduled end; missing result/PDF blocks. |
 | Files/publication/final states → gateway and command guards | PDF/size boundary; guessed IDs/ranges cannot expose drafts; atomic rows/document publication and rollback; all final-state writes denied; historical names unchanged. |
 | One-command durability → startup gates/seed markers | Clean-volume docker compose up, demo credentials, repeated startup, DB/API restart, interrupted upload/init; no missing referenced seed files or overwritten user changes. |
 
