@@ -1,6 +1,6 @@
 # API specification
 
-This document defines the HTTP contract for the one-day bicycle race platform. All endpoint paths are relative to `/api/v1`.
+This document defines the HTTP contract for the one-day bicycle race platform. The frontend is a single-page application (SPA); the backend exposes a RESTful API. All endpoint paths are relative to `/api/v1`.
 
 ## 1. Contract conventions
 
@@ -70,13 +70,15 @@ Response:
 
 ### Authentication and authorization
 
-Authentication uses email/password credentials and opaque server-side sessions persisted in PostgreSQL. Passwords are hashed with Argon2. Session IDs rotate at sign-in; the server stores token hashes and enforces expiry and revocation. Sign-out revokes the session. Invalid credentials return a generic `401 INVALID_CREDENTIALS` response.
+Authentication uses email/password credentials. Passwords are hashed with Argon2. On successful `POST /sessions`, the backend generates a JWT session and delivers it in a sealed HttpOnly cookie through `Set-Cookie`. The JWT is not returned in the JSON response. Invalid credentials return a generic `401 INVALID_CREDENTIALS` response.
 
-The session cookie is `HttpOnly` and `SameSite=Lax`. HTTPS deployments set `Secure`; local HTTP uses explicit localhost settings. Clients send the cookie on authenticated requests. Session tokens must not be stored in localStorage. The frontend and API use the same origin.
+The sealed session cookie is `HttpOnly` and `SameSite=Lax`. HTTPS deployments set `Secure`; local HTTP uses explicit localhost settings. The browser sends the cookie on authenticated API requests; SPA JavaScript cannot read it. Session tokens must not be stored in localStorage. The SPA and API use the same origin. The backend validates the sealed JWT cookie on each authenticated request.
+
+`DELETE /sessions/current` signs out by expiring the session cookie through `Set-Cookie` and returns `204 No Content` with no response body.
 
 Unsafe requests, including account registration and sign-in, require CSRF protection and Origin checks. Authenticated clients obtain their CSRF token through `GET /sessions/current`, which returns the user and token representation shown above. Missing or invalid CSRF protection returns `403 CSRF_FAILED`.
 
-Protected operations require an unexpired, non-revoked session; missing or expired authentication returns `401 AUTHENTICATION_REQUIRED`. The server derives the acting user from that session. Clients cannot assign ownership or a representative user through request bodies.
+Protected operations require a valid, unexpired JWT session cookie; missing, invalid or expired authentication returns `401 AUTHENTICATION_REQUIRED`. The backend validates the cookie and JWT before deriving the acting user from the JWT session. Clients cannot assign ownership or a representative user through request bodies.
 
 Only `organiser` users create responsible Organiser identities and Editions. Only the owning Organiser may edit an Edition, change its status, manage its documents or prepare results. Only `team_lead` users create Teams and Riders, manage owned rosters and manage their entries. There is no delegation or ownership-transfer workflow.
 
