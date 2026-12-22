@@ -1,6 +1,6 @@
-# API proposal
+# API specification
 
-This document proposes the following REST contract. This is a proposal for agreement before implementing endpoints or scenarios; it replaces the earlier action-style paths such as /publish and /withdraw.
+This document defines the HTTP contract for the one-day bicycle race platform. All endpoint paths are relative to `/api/v1`.
 
 ## 1. Contract conventions
 
@@ -68,7 +68,19 @@ Response:
 }
 ```
 
-Use the agreed HttpOnly session cookie. Unsafe requests require the CSRF token. Behave steps should use an HTTP client with a cookie jar.
+### Authentication and authorization
+
+Authentication uses email/password credentials and opaque server-side sessions persisted in PostgreSQL. Passwords are hashed with Argon2. Session IDs rotate at sign-in; the server stores token hashes and enforces expiry and revocation. Sign-out revokes the session. Invalid credentials return a generic `401 INVALID_CREDENTIALS` response.
+
+The session cookie is `HttpOnly` and `SameSite=Lax`. HTTPS deployments set `Secure`; local HTTP uses explicit localhost settings. Clients send the cookie on authenticated requests. Session tokens must not be stored in localStorage. The frontend and API use the same origin.
+
+Unsafe requests, including account registration and sign-in, require CSRF protection and Origin checks. Authenticated clients obtain their CSRF token through `GET /sessions/current`, which returns the user and token representation shown above. Missing or invalid CSRF protection returns `403 CSRF_FAILED`.
+
+Protected operations require an unexpired, non-revoked session; missing or expired authentication returns `401 AUTHENTICATION_REQUIRED`. The server derives the acting user from that session. Clients cannot assign ownership or a representative user through request bodies.
+
+Only `organiser` users create responsible Organiser identities and Editions. Only the owning Organiser may edit an Edition, change its status, manage its documents or prepare results. Only `team_lead` users create Teams and Riders, manage owned rosters and manage their entries. There is no delegation or ownership-transfer workflow.
+
+A role failure returns `403 ROLE_FORBIDDEN`; an authenticated non-owner mutation returns `403 OWNERSHIP_FORBIDDEN`. Private Edition, document and result reads return `404 NOT_FOUND` to unauthorized readers. Public Edition/setup reads require prior publication; public results and results-document reads require completion. Private responses use `Cache-Control: no-store`.
 
 POST /organisers requires only:
 
@@ -78,7 +90,7 @@ POST /organisers requires only:
 }
 ```
 
-This preserves the distinction between the user account and responsible Organiser without adding mandatory signup inputs.
+The responsible Organiser is a separate resource from the user account. Its ownership is assigned from the authenticated user.
 
 ## 3. Teams, Riders and rosters
 
@@ -194,7 +206,7 @@ Use a status-only PATCH, separate from setup edits:
 
 There is no request to manually set confirmed: the server derives it at the deadline.
 
-Requests to return to draft, reopen registration, reactivate or alter a final state return 409. Combining setup fields and a status transition in one PATCH returns 422, keeping validation and BDD expectations unambiguous.
+Requests to return to draft, reopen registration, reactivate or alter a final state return 409. Combining setup fields and a status transition in one PATCH returns 422.
 
 ## 5. Edition entries, selections and withdrawal
 
@@ -297,7 +309,7 @@ Repeated registration of an already participating Team returns 409 ENTRY_ALREADY
 
 PUT requests use multipart/form-data containing one file part. Responses return document metadata; first results-document creation returns 201, replacement returns 200.
 
-GET returns application/pdf with attachment disposition.
+GET returns `200 OK` with `Content-Type: application/pdf`, `Content-Disposition: attachment` and a safe filename, and `X-Content-Type-Options: nosniff`. Private downloads also return `Cache-Control: no-store`. Download access is checked for every request; direct storage URLs are not exposed.
 
 Access rules:
 
@@ -343,7 +355,7 @@ DNF:
 
 duration_seconds remains a positive decimal-digit string to preserve arbitrarily large whole-second values through JavaScript. "0", negative values and fractional notation are rejected. Position is a positive JSON integer.
 
-For DNF, position and duration must be absent, including no explicit null.
+For DNF, position and duration must be absent, including no explicit null. Tied and nonconsecutive positions are permitted. Position order is not validated against duration; durations have no sporting upper bound or 24-hour cap.
 
 Collection response:
 
@@ -412,51 +424,31 @@ Use application/problem+json following RFC 9457, with stable application codes:
 
 Field errors use an errors array with JSON-pointer paths and stable codes. Conflict details contain only information the caller is permitted to see.
 
-For deterministic scenarios:
+Request checks run in the following order:
 
-Authenticate and authorize first.
-
-Resolve resource visibility.
-
-Validate the request shape.
-
-Check final state, lifecycle/deadline and business prerequisites.
+1. Authenticate and authorize.
+2. Resolve resource visibility.
+3. Validate the request shape.
+4. Check final state, lifecycle/deadline and business prerequisites.
 
 Private Edition/document/result reads return 404 for unauthorized readers. Authenticated non-owner mutation attempts return 403.
 
-BDD assertions should compare status and code, not human-readable titles.
+## 9. Deadlines and retries
 
-## 9. Deadlines, retries and BDD fixtures
+All deadline decisions use server time after transactional locks. `S` is the scheduled start, `E` is the scheduled end, and `C` is the registration deadline. `C` is 00:00 UTC on the date obtained by subtracting 14 calendar days from the local calendar date of `S` in `time_zone`; it is not `S` minus 336 hours.
 
-All deadline decisions use server time after transactional locks.
+Schedules retain an IANA time-zone name. `E` must be strictly after `S` on the same local calendar date. Nonexistent local times are rejected; ambiguous times require explicit disambiguation.
+
+Publication requires complete setup and `now <= C - 7 days`, measured as full elapsed days. Registration, re-entry and selection replacement require `now < C`. At `C`, a published nonfinal Edition is confirmed automatically, regardless of minimum Team participation. Results, results-document writes and completion require `now > S`; passing `E` does not complete the Edition.
+
+A selected Rider cannot participate in another entry in the same Edition or another noncancelled Edition whose schedule overlaps inclusively (`other.S <= E` and `other.E >= S`). Withdrawn and disqualified entries do not reserve capacity or cause conflicts. Rider identity is determined by resource ID, never by matching names.
+
+Team and Rider names in entries follow profile edits only while the Edition is nonfinal and `now < C`. At `C` they remain frozen; cancellation freezes them immediately. Profile and roster changes cannot delete locked selections. Published setup retains the responsible Organiser identity as published.
 
 Responses expose the computed registration deadline.
 
-No /confirm, clock-advance, database-reset or fixture-creation endpoint belongs to the product API.
-
-Test fixtures must control exact time through an isolated test environment, without sleeping for real deadlines.
-
-Each scenario independently establishes its Given state. Only the behavior under test must exercise the relevant endpoint; it need not depend on another task’s scenario.
+Confirmation is derived by the server; there is no `/confirm` endpoint.
 
 POST creates and transition PATCH requests use an Idempotency-Key. Replaying the same key/payload returns the original receipt; conflicting reuse returns 409. This preserves withdrawal outcomes across deadline boundaries.
 
 Results and selection PUTs address stable resources and do not create duplicates.
-
-## 10. Mapping to the 12 BDD tasks
-
-| Task | Contract exercised |
-| --- | --- |
-| 01 Accounts | /users, /sessions, role enforcement. |
-| 02 Teams/Riders | Team/Rider resources and roster memberships. |
-| 03 Drafts | Multipart Edition creation, draft PATCH, private reads. |
-| 04 Publication | Edition status PATCH, completeness, seven-day boundary, setup lock. |
-| 05 Registration | Entry POST, capacity/count validation, duplicate prevention. |
-| 06 Conflicts | Entry POST, selection PUT, re-entry PATCH and conflict read model. |
-| 07 Confirmation/freezing | Edition/entry GET, computed deadline, profile PATCH and frozen snapshots. |
-| 08 Withdrawal/re-entry | Entry PATCH and unchanged entry identity. |
-| 09 Documents | Setup/results document GET/PUT, size and access rules. |
-| 10 Results | Result PUT/GET, finished/DNF validation and private preparation. |
-| 11 Completion | Edition status PATCH, completion prerequisites and atomic public results/document access. |
-| 12 Cancellation | Edition status PATCH, publication-history visibility and final-state rejection. |
-
-The next contract artifact should be OpenAPI 3.1, containing these paths, schemas, examples, security requirements and named errors, so backend and Behave work share a reviewable specification. OpenAPI specification.
