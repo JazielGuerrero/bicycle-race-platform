@@ -30,5 +30,13 @@ class PostgresProfiles:
     def edition_entries(self, actor, identifier):
         return self.gateway.call("read_draft_entries", UUID(actor["identifier"]), identifier)
 
-    def reject_draft_registration(self, actor, identifier):
-        return self.gateway.call("reject_draft_registration", UUID(actor["identifier"]), identifier)
+    def register_entry(self, actor, edition, team, riders):
+        return self.gateway.call("save_entry", UUID(actor["identifier"]), edition, UUID(team),
+                                 None, [UUID(rider) for rider in riders])
+
+    def read_entry(self, actor, identifier):
+        return self.gateway.call("read_entry", UUID(actor["identifier"]), identifier)
+
+    def replace_selection(self, actor, identifier, riders):
+        return self.gateway.call("save_entry", UUID(actor["identifier"]), None, None,
+                                 identifier, [UUID(rider) for rider in riders])

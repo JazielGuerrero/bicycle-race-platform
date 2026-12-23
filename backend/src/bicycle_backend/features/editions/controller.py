@@ -23,7 +23,8 @@ def authorized(actor=Depends(current_actor)):
 async def create_organisers(request: Request, actor=Depends(authorized), store: Profiles = Depends(profiles)):
     details = await body(request, Name)
     data = await run_in_threadpool(store.create, actor, "organisers", details.name)
-    return response(data, 201, **{"Cache-Control": "no-store"})
+    return response(data, 201, Location=f"/api/v1/organisers/{data['identifier']}",
+                    **{"Cache-Control": "no-store"})
 
 
 @router.get("/me/organisers")
