@@ -19,4 +19,11 @@ class PostgresEditions:
         return self.gateway.call("read_edition", UUID(actor["identifier"]) if actor else None, identifier)
 
     def patch(self, actor, identifier, changes):
-        return self.gateway.call("patch_edition", UUID(actor["identifier"]), identifier, Jsonb(changes))
+        actor_id = UUID(actor["identifier"])
+        with self.gateway.transaction() as call:
+            edition = call("patch_edition", actor_id, identifier, Jsonb(changes))
+            if changes.get("status") == "completed":
+                document = call("completion_document_identifier", actor_id, identifier)
+                if not self.files.available(document):
+                    raise RuntimeError("Ready results document unavailable")
+            return edition

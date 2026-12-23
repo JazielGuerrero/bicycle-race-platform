@@ -91,6 +91,9 @@ class PrivateFiles:
             os.fsync(fd)
         return identifier
 
+    def available(self, identifier):
+        return (self.directory / str(identifier)).is_file()
+
     def download(self, metadata):
         return FileResponse(self.directory / metadata["identifier"], media_type="application/pdf",
                             filename=metadata["filename"], headers={
