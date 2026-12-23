@@ -17,6 +17,8 @@ from .features.participation.infrastructure.profiles import PostgresProfiles as 
 from .features.attachments.controller import router as attachments_router
 from .features.attachments.infrastructure.documents import PostgresSetupDocuments
 from .features.editions.infrastructure.drafts import PostgresEditions
+from .features.results.controller import router as results_router
+from .features.results.infrastructure.results import PostgresResults
 from .shared.documents import PrivateFiles
 from .shared.actors import SessionTokens
 from .shared.config import Settings
@@ -39,6 +41,7 @@ async def lifespan(app):
         files.clean_unreferenced(gateway.call("active_attachment_identifiers"))
         app.state.editions = PostgresEditions(gateway, files)
         app.state.setup_documents = PostgresSetupDocuments(gateway, files)
+        app.state.results = PostgresResults(gateway)
         app.state.events = InProcessDispatcher()
         yield
 
@@ -82,5 +85,5 @@ async def unexpected_error(request, exc):
     return error(500, "Unexpected server failure")
 
 
-for router in (auth_router, editions_router, participation_router, attachments_router):
+for router in (auth_router, editions_router, participation_router, attachments_router, results_router):
     app.include_router(router, prefix="/api/v1")
