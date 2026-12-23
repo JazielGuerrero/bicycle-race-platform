@@ -1,2 +1,14 @@
 @import "tailwindcss";
 @import "@heroui/styles";
+
+@layer base {
+  body {
+    @apply bg-background text-foreground;
+  }
+  a {
+    @apply text-accent underline underline-offset-4;
+  }
+  a:focus-visible {
+    @apply outline-2 outline-offset-4 outline-accent;
+  }
+}
