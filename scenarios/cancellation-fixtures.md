@@ -28,3 +28,20 @@ Required phases and conditions:
 The prepared-results fixture additionally has a `lead` credential object for the owner of that participating Team. The scenario prepares its result and PDF via HTTP.
 
 Provision the fixtures in an isolated backend with scenario-controlled time (including the persistence clock), using deployment/test fixture facilities when available. The manifest describes the provisioned state and clock; it does not control time or substitute responses. A per-scenario invocation using Behave's name filter can run phases at distinct fixed instants. Draft/planned cases use schedules well ahead of the wall clock and should run with ordinary current time. Missing fixture input is an explicit test failure. No runtime API clock endpoint is required.
+
+For the lifecycle-only cases, provision the four independent confirmed-phase
+fixtures using the same clock-file harness described for the registration
+deadline scenarios. From the repository root, with the backend and PostgreSQL
+reading that clock file:
+
+```sh
+python backend/test_support/cancellation_fixtures.py http://localhost:8000 /absolute/path/to/clock /absolute/path/to/fixtures.json
+```
+
+The helper publishes at the exact seven-day cutoff. Before running each
+confirmed-phase example, atomically replace the clock file with its manifest
+`scenario_time` in `YYYY-MM-DD HH:MM:SS` UTC format (write a temporary file
+and rename it over the clock file). Run the applicable example by its feature
+line selector with `-D cancellation_fixtures=/absolute/path/to/fixtures.json`.
+Restore the ordinary clock before the draft/planned examples. The prepared
+results fixture requires participation and results support.
