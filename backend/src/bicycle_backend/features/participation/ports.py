@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class Profiles(Protocol):
+    def create(self, actor, kind, name) -> dict: ...
+    def list(self, actor, kind) -> list[dict]: ...

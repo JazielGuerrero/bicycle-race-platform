@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: bicycle
+      POSTGRES_USER: bicycle_migration
+      POSTGRES_PASSWORD: ${MIGRATION_PASSWORD:?set MIGRATION_PASSWORD}
+      BICYCLE_RUNTIME_PASSWORD: ${RUNTIME_PASSWORD:?set RUNTIME_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bicycle_migration -d bicycle"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: ./backend
+    command: ["python", "db/migrate.py"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://bicycle_migration:${MIGRATION_PASSWORD}@postgres/bicycle
+    depends_on:
+      postgres:
+        condition: service_healthy
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://bicycle_runtime:${RUNTIME_PASSWORD}@postgres/bicycle
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:?set signing key}
+      SESSION_ENCRYPTION_KEY: ${SESSION_ENCRYPTION_KEY:?set encryption key}
+      SESSION_SECURE: ${SESSION_SECURE:-false}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  postgres-data:
