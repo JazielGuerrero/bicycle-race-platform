@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class SetupDocuments(Protocol):
+    def download(self, actor, identifier): ...
+    def replace(self, actor, identifier, filename, content): ...

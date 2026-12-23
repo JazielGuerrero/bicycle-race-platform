@@ -47,3 +47,12 @@ def current_actor(request: Request):
 def require_role(actor, role):
     if actor["role"] != role:
         raise HTTPException(403, "Forbidden")
+
+
+def optional_actor(request: Request):
+    try:
+        return current_actor(request)
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        return None

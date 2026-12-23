@@ -7,6 +7,9 @@ FUNCTIONS = {
     "decision_clock": 0, "register_user": 4, "resolve_user": 1,
     "begin_sign_in": 2, "fail_sign_in": 2, "create_profile": 3,
     "list_profiles": 2, "read_profile": 3, "rename_profile": 4,
+    "create_edition": 5, "list_editions": 2, "read_edition": 2, "patch_edition": 3,
+    "active_attachment_identifiers": 0, "replace_setup_document": 5, "read_setup_document": 2, "read_draft_entries": 2,
+    "reject_draft_registration": 2, "list_owned_entries": 1,
     "associate_roster_member": 3, "list_roster_members": 2,
 }
 
