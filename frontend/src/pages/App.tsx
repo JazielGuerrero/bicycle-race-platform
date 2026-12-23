@@ -4,6 +4,8 @@ import { Typography } from "@heroui/react/typography";
 import { useSignal } from "@preact/signals";
 import { LocationProvider, useLocation } from "preact-iso";
 import { useEffect } from "preact/hooks";
+import { CalendarPage } from "./editions/CalendarPage";
+import { EditionPage } from "./editions/EditionPage";
 import { Header } from "../components/Header";
 import { AccountForm } from "../features/account/AccountForm";
 import { ACCOUNT } from "../state/account";
@@ -83,6 +85,8 @@ const Shell = () => {
 
   const route = protectedRoute(location.path);
   const publicCalendar = location.path === "/" || location.path === "/editions";
+  const editionId = /^\/editions\/([^/]+)$/.exec(location.path)?.[1];
+  const publicPage = publicCalendar || !!editionId;
   return (
     <>
       <a
@@ -112,7 +116,7 @@ const Shell = () => {
             {signOutError.value} Try signing out again.
           </p>
         )}
-        {sessionError.value && publicCalendar && (
+        {sessionError.value && publicPage && (
           <div className="flex flex-col items-start gap-3">
             <p role="alert">{sessionError.value}</p>
             <Button onPress={restore}>Retry session</Button>
@@ -127,7 +131,7 @@ const Shell = () => {
             <Skeleton className="h-8 w-48 rounded-lg" />
             <Skeleton className="h-32 w-full rounded-xl" />
           </div>
-        ) : sessionError.value && !publicCalendar ? (
+        ) : sessionError.value && !publicPage ? (
           <div className="flex flex-col items-start gap-3">
             <Typography.Heading level={1} tabIndex={-1}>
               Session unavailable
@@ -180,9 +184,9 @@ const Shell = () => {
             />
           )
         ) : publicCalendar ? (
-          <Typography.Heading level={1} tabIndex={-1}>
-            Editions
-          </Typography.Heading>
+          <CalendarPage />
+        ) : editionId ? (
+          <EditionPage identifier={editionId} />
         ) : (
           <>
             <Typography.Heading level={1} tabIndex={-1}>
