@@ -15,7 +15,7 @@ from .features.editions.infrastructure.profiles import PostgresProfiles as Editi
 from .features.participation.controller import router as participation_router
 from .features.participation.infrastructure.profiles import PostgresProfiles as ParticipationProfiles
 from .features.attachments.controller import router as attachments_router
-from .features.attachments.infrastructure.documents import PostgresSetupDocuments
+from .features.attachments.infrastructure.documents import PostgresResultsDocuments, PostgresSetupDocuments
 from .features.editions.infrastructure.drafts import PostgresEditions
 from .features.results.controller import router as results_router
 from .features.results.infrastructure.results import PostgresResults
@@ -41,6 +41,7 @@ async def lifespan(app):
         files.clean_unreferenced(gateway.call("active_attachment_identifiers"))
         app.state.editions = PostgresEditions(gateway, files)
         app.state.setup_documents = PostgresSetupDocuments(gateway, files)
+        app.state.results_documents = PostgresResultsDocuments(gateway, files)
         app.state.results = PostgresResults(gateway)
         app.state.events = InProcessDispatcher()
         yield

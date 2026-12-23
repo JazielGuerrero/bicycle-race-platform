@@ -4,6 +4,7 @@ from psycopg import sql
 from psycopg_pool import ConnectionPool
 
 FUNCTIONS = {
+    "replace_results_document": 5, "read_results_document": 2,
     "save_result": 4, "read_result": 3, "read_results": 2,
     "decision_clock": 0, "register_user": 4, "resolve_user": 1,
     "begin_sign_in": 2, "fail_sign_in": 2, "create_profile": 3,
