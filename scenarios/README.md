@@ -67,3 +67,24 @@ their accounts, Edition, Teams and entries via HTTP and verify their state
 before making document requests. Without a configured fixture, results
 scenario setup reports an explicit failure. The current scaffold does not yet
 provide a controllable database/API clock environment.
+
+### Team Result preparation scenarios
+
+Run the result feature with:
+
+```sh
+behave features/team_results.feature --dry-run
+behave features/team_results.feature -D api_base_url=http://localhost:8000 -D results_clock_command=/path/to/isolated-test-clock
+```
+
+The feature creates unique accounts, two published Editions and five entries
+through HTTP for each scenario. It requires an isolated backend and a test
+environment clock controller (provided by the test environment, outside the
+product API). The controller must accept one RFC 3339 UTC instant as its
+argument, hold the backend **and database decision clock** at that instant until
+the next invocation, and accept `reset` to restore the original clock and
+release its fixture. Run serially against a dedicated backend. In particular,
+waiting until a wall-clock timestamp is insufficient to test exact equality at
+scheduled start. No runtime API clock override is used. The scaffold does not
+yet supply this isolated clock controller. Missing clock configuration fails
+the precondition explicitly.
