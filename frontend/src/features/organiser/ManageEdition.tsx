@@ -1,8 +1,14 @@
 import { TextArea } from "@heroui/react/textarea";
 import { Button } from "@heroui/react/button";
 import { Card } from "@heroui/react/card";
+import { Calendar } from "@heroui/react/calendar";
+import { DateField } from "@heroui/react/date-field";
+import { DatePicker } from "@heroui/react/date-picker";
 import { Input } from "@heroui/react/input";
 import { Label } from "@heroui/react/label";
+import { ListBox } from "@heroui/react/list-box";
+import { Select } from "@heroui/react/select";
+import { parseDateTime } from "@internationalized/date";
 import { Modal } from "@heroui/react/modal";
 import { Typography } from "@heroui/react/typography";
 import { useComputed, useSignal } from "@preact/signals";
@@ -71,6 +77,12 @@ const ManageEdition = ({ identifier }: Props) => {
   );
   const identityName = useSignal("");
   const clock = useSignal(Date.now());
+  const startDate = useComputed(() =>
+    start.value ? parseDateTime(start.value) : null,
+  );
+  const endDate = useComputed(() =>
+    end.value ? parseDateTime(end.value) : null,
+  );
   const startOptions = useComputed(() =>
     scheduleOptions(start.value, zone.value || "UTC"),
   );
@@ -362,23 +374,34 @@ const ManageEdition = ({ identifier }: Props) => {
                     dirty.value = true;
                   }}
                 />
-                <Label htmlFor="identity">Responsible Organiser</Label>
-                <select
-                  id="identity"
-                  className="min-w-0 max-w-full rounded-lg border border-border bg-surface p-2"
-                  value={identity.value}
-                  onChange={(e) => {
-                    identity.value = e.currentTarget.value;
+                <Select
+                  value={identity.value || "unset"}
+                  isDisabled={pending.value}
+                  onChange={(value) => {
+                    identity.value =
+                      value === "unset" ? "" : String(value ?? "");
                     dirty.value = true;
                   }}
                 >
-                  <option value="">Not set</option>
-                  {resource.identities.value.map((item) => (
-                    <option key={item.identifier} value={item.identifier}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
+                  <Label>Responsible Organiser</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="unset">Not set</ListBox.Item>
+                      {resource.identities.value.map((item) => (
+                        <ListBox.Item
+                          key={item.identifier}
+                          id={item.identifier}
+                        >
+                          {item.name}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
                 <Button
                   variant="secondary"
                   isDisabled={pending.value}
@@ -389,93 +412,184 @@ const ManageEdition = ({ identifier }: Props) => {
                   Create responsible Organiser
                 </Button>
                 <Typography.Heading level={3}>Schedule</Typography.Heading>
-                <Label htmlFor="zone">Time zone</Label>
-                <select
-                  id="zone"
-                  className="min-w-0 max-w-full rounded-lg border border-border bg-surface p-2"
-                  value={zone.value}
-                  onChange={(e) => {
-                    zone.value = e.currentTarget.value;
+                <Select
+                  value={zone.value || "unset"}
+                  isDisabled={pending.value}
+                  onChange={(value) => {
+                    zone.value = value === "unset" ? "" : String(value ?? "");
                     startOffset.value = "";
                     endOffset.value = "";
                     dirty.value = true;
                   }}
                 >
-                  <option value="">Not set</option>
-                  {zone.value && !zones.includes(zone.value) && (
-                    <option>{zone.value}</option>
-                  )}
-                  {zones.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
+                  <Label>Time zone</Label>
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item id="unset">Not set</ListBox.Item>
+                      {zone.value && !zones.includes(zone.value) && (
+                        <ListBox.Item id={zone.value}>
+                          {zone.value}
+                        </ListBox.Item>
+                      )}
+                      {zones.map((item) => (
+                        <ListBox.Item key={item} id={item}>
+                          {item}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
                 {!zone.value && (
                   <p className="text-muted text-sm">
                     Times use UTC until a time zone is chosen.
                   </p>
                 )}
-                <Label htmlFor="start">Scheduled start (local)</Label>
-                <Input
-                  id="start"
-                  type="datetime-local"
-                  step="1"
-                  value={start.value}
-                  onChange={(e) => {
-                    start.value = e.currentTarget.value;
+                <DatePicker
+                  value={startDate.value}
+                  granularity="second"
+                  hourCycle={24}
+                  isDisabled={pending.value}
+                  onChange={(value) => {
+                    start.value = value?.toString() ?? "";
                     startOffset.value = "";
                     dirty.value = true;
                   }}
-                />
+                >
+                  <Label>Scheduled start (local)</Label>
+                  <DateField.Group fullWidth>
+                    <DateField.Input>
+                      {(segment) => <DateField.Segment segment={segment} />}
+                    </DateField.Input>
+                    <DateField.Suffix>
+                      <DatePicker.Trigger>
+                        <DatePicker.TriggerIndicator />
+                      </DatePicker.Trigger>
+                    </DateField.Suffix>
+                  </DateField.Group>
+                  <DatePicker.Popover>
+                    <Calendar aria-label="Scheduled start date">
+                      <Calendar.Header>
+                        <Calendar.Heading />
+                        <Calendar.NavButton slot="previous" />
+                        <Calendar.NavButton slot="next" />
+                      </Calendar.Header>
+                      <Calendar.Grid>
+                        <Calendar.GridHeader>
+                          {(day) => (
+                            <Calendar.HeaderCell>{day}</Calendar.HeaderCell>
+                          )}
+                        </Calendar.GridHeader>
+                        <Calendar.GridBody>
+                          {(date) => <Calendar.Cell date={date} />}
+                        </Calendar.GridBody>
+                      </Calendar.Grid>
+                    </Calendar>
+                  </DatePicker.Popover>
+                </DatePicker>
                 {startOptions.value.length > 1 && (
-                  <select
+                  <Select
                     aria-label="Start offset"
-                    value={startOffset.value}
-                    onChange={(e) => {
-                      startOffset.value = e.currentTarget.value;
+                    value={startOffset.value || "unset"}
+                    isDisabled={pending.value}
+                    onChange={(value) => {
+                      startOffset.value =
+                        value === "unset" ? "" : String(value ?? "");
                       dirty.value = true;
                     }}
                   >
-                    <option value="">Choose offset</option>
-                    {startOptions.value.map((item) => (
-                      <option key={item} value={item}>
-                        {item.slice(-6)}
-                      </option>
-                    ))}
-                  </select>
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item id="unset">Choose offset</ListBox.Item>
+                        {startOptions.value.map((item) => (
+                          <ListBox.Item key={item} id={item}>
+                            {item.slice(-6)}
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
                 )}
                 {start.value && !startOptions.value.length && (
                   <p className="text-danger">
                     Start is not a valid local time.
                   </p>
                 )}
-                <Label htmlFor="end">Scheduled end (local)</Label>
-                <Input
-                  id="end"
-                  type="datetime-local"
-                  step="1"
-                  value={end.value}
-                  onChange={(e) => {
-                    end.value = e.currentTarget.value;
+                <DatePicker
+                  value={endDate.value}
+                  granularity="second"
+                  hourCycle={24}
+                  isDisabled={pending.value}
+                  onChange={(value) => {
+                    end.value = value?.toString() ?? "";
                     endOffset.value = "";
                     dirty.value = true;
                   }}
-                />
+                >
+                  <Label>Scheduled end (local)</Label>
+                  <DateField.Group fullWidth>
+                    <DateField.Input>
+                      {(segment) => <DateField.Segment segment={segment} />}
+                    </DateField.Input>
+                    <DateField.Suffix>
+                      <DatePicker.Trigger>
+                        <DatePicker.TriggerIndicator />
+                      </DatePicker.Trigger>
+                    </DateField.Suffix>
+                  </DateField.Group>
+                  <DatePicker.Popover>
+                    <Calendar aria-label="Scheduled end date">
+                      <Calendar.Header>
+                        <Calendar.Heading />
+                        <Calendar.NavButton slot="previous" />
+                        <Calendar.NavButton slot="next" />
+                      </Calendar.Header>
+                      <Calendar.Grid>
+                        <Calendar.GridHeader>
+                          {(day) => (
+                            <Calendar.HeaderCell>{day}</Calendar.HeaderCell>
+                          )}
+                        </Calendar.GridHeader>
+                        <Calendar.GridBody>
+                          {(date) => <Calendar.Cell date={date} />}
+                        </Calendar.GridBody>
+                      </Calendar.Grid>
+                    </Calendar>
+                  </DatePicker.Popover>
+                </DatePicker>
                 {endOptions.value.length > 1 && (
-                  <select
+                  <Select
                     aria-label="End offset"
-                    value={endOffset.value}
-                    onChange={(e) => {
-                      endOffset.value = e.currentTarget.value;
+                    value={endOffset.value || "unset"}
+                    isDisabled={pending.value}
+                    onChange={(value) => {
+                      endOffset.value =
+                        value === "unset" ? "" : String(value ?? "");
                       dirty.value = true;
                     }}
                   >
-                    <option value="">Choose offset</option>
-                    {endOptions.value.map((item) => (
-                      <option key={item} value={item}>
-                        {item.slice(-6)}
-                      </option>
-                    ))}
-                  </select>
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item id="unset">Choose offset</ListBox.Item>
+                        {endOptions.value.map((item) => (
+                          <ListBox.Item key={item} id={item}>
+                            {item.slice(-6)}
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
                 )}
                 {end.value && !endOptions.value.length && (
                   <p className="text-danger">End is not a valid local time.</p>
