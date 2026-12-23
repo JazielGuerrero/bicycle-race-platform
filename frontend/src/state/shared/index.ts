@@ -40,7 +40,7 @@ export const doRequest = async <T>(
       method: options.method ?? "GET",
       credentials: "same-origin",
       headers:
-        options.body === undefined
+        options.body === undefined || options.body instanceof FormData
           ? undefined
           : {
               "Content-Type":
@@ -49,7 +49,11 @@ export const doRequest = async <T>(
                   : "application/json",
             },
       body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+        options.body instanceof FormData
+          ? options.body
+          : options.body === undefined
+            ? undefined
+            : JSON.stringify(options.body),
     });
     if (response.status === 401 && !options.anonymous) {
       unauthorizedListeners.forEach((listener) => listener());
