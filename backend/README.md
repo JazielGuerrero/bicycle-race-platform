@@ -47,3 +47,23 @@ expired_cookie=$(python backend/test_support/expired_session.py)
 The fixture creates an independent account over HTTP, then signs and encrypts a token with a past expiry using the isolated backend's keys. The throttling case waits for the actual 60-second window. The clock driver accepts a UTC timestamp, or `freeze <timestamp>`, and `reset` or `restore`. Invoke it using the activated environment and `BDD_MIGRATION_DATABASE_URL`. It replaces the dedicated database's decision-clock function using migration credentials. Both API session decisions and database business decisions use this function. Run controlled-clock scenarios serially and restore the clock after each. Product HTTP routes expose no clock control.
 
 All data in the isolated environment can be removed with `docker compose -p bicycle-bdd -f compose.yaml -f compose.bdd.yaml down -v` when finished.
+
+## Isolated registration and scheduling fixtures
+
+With the isolated backend running and `BDD_MIGRATION_DATABASE_URL` configured,
+provision the fixture manifests using:
+
+```sh
+python backend/test_support/registration_fixtures.py http://localhost:8001 /tmp/registration-fixtures
+```
+
+For each registration-time example, freeze the decision clock to the
+`controlled_time` in its manifest using `backend/test_support/clock.py`.
+Pass the manifest directory as `registration_time_fixtures` to Behave.
+For the scheduling disqualification case, freeze time at
+`2027-07-06T12:00:00Z`. For the seeded alert cases, freeze time at
+`2027-07-05T00:00:00Z`. Pass the generated `scheduling.json` as
+`scheduling_fixture_file`. Restore the clock after each run and provision
+fresh fixtures before rerunning mutation cases. The fixture seeds historical
+entry and completion states using migration credentials because their lifecycle
+operations are implemented in later tasks.

@@ -61,7 +61,7 @@ async def http_error(request, exc):
 @app.exception_handler(PoolTimeout)
 async def database_error(request, exc):
     if isinstance(exc, errors.RaiseException):
-        return error(409, "Edition setup or transition is locked")
+        return error(409, str(exc.diag.message_primary))
     if isinstance(exc, errors.InvalidParameterValue):
         return error(422, str(exc.diag.message_primary))
     if isinstance(exc, errors.UniqueViolation):

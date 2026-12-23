@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from bicycle_backend.shared.actors import current_actor, require_role
 from bicycle_backend.shared.http import body, response
 from .ports import Profiles
-from .types import Name
+from .types import Name, Registration, Selection
 
 router = APIRouter()
 
@@ -115,7 +115,26 @@ def edition_entries(edition_identifier: str, actor=Depends(current_actor),
                     **{"Cache-Control": "no-store"})
 
 
-@router.post("/editions/{edition_identifier}/entries")
-def register_entry(edition_identifier: str, actor=Depends(authorized),
-                   store: Profiles = Depends(profiles)):
-    store.reject_draft_registration(actor, profile_identifier(edition_identifier))
+@router.post("/editions/{edition_identifier}/entries", status_code=201)
+async def register_entry(edition_identifier: str, request: Request, actor=Depends(authorized),
+                         store: Profiles = Depends(profiles)):
+    details = await body(request, Registration)
+    data = await run_in_threadpool(store.register_entry, actor, profile_identifier(edition_identifier),
+                                   details.team_identifier, details.selected_rider_identifiers)
+    return response(data, 201, Location=f"/api/v1/entries/{data['identifier']}",
+                    **{"Cache-Control": "no-store"})
+
+
+@router.get("/entries/{entry_identifier}")
+def read_entry(entry_identifier: str, actor=Depends(current_actor), store: Profiles = Depends(profiles)):
+    return response(store.read_entry(actor, profile_identifier(entry_identifier)),
+                    **{"Cache-Control": "no-store"})
+
+
+@router.put("/entries/{entry_identifier}/selection")
+async def replace_selection(entry_identifier: str, request: Request, actor=Depends(authorized),
+                            store: Profiles = Depends(profiles)):
+    details = await body(request, Selection)
+    data = await run_in_threadpool(store.replace_selection, actor, profile_identifier(entry_identifier),
+                                   details.selected_rider_identifiers)
+    return response(data, **{"Cache-Control": "no-store"})
