@@ -11,7 +11,7 @@ import httpx
 import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scenarios/features/steps"))
-from team_registration_steps import ORIGINAL, envelope, merge_patch, named
+from team_registration_steps import ORIGINAL, envelope, merge_patch, named, pdf
 
 TIMES = {
     "before_deadline": "2027-07-05T23:59:59Z",
@@ -96,7 +96,18 @@ def provision(api, directory):
             if case == "disqualified_entry":
                 disqualify_entry(lead, edition_id, team, riders[1:], instant)
             if case == "completed":
-                db.execute("UPDATE editions SET final_state='completed' WHERE identifier=%s", (edition_id,))
+                try:
+                    clock(instant)
+                    envelope(owner.post("sessions", json=owner_credentials), 201)
+                    path = f"editions/{edition_id}"
+                    completed = envelope(owner.get(path), 200)
+                    race = completed["race"]["identifier"]
+                    envelope(owner.put(f"races/{race}/results-document", files={
+                        "file": ("fixture-results.pdf", pdf("Fixture results"), "application/pdf"),
+                    }), 201)
+                    envelope(merge_patch(owner, path, {"status": "completed"}), 200)
+                finally:
+                    clock("2027-06-20T00:00:00Z")
             fixture = dict(owner_credentials=owner_credentials, lead_credentials=lead_credentials,
                            edition_identifier=edition_id, team_identifier=team["identifier"],
                            controlled_time=instant)

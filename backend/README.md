@@ -66,5 +66,54 @@ For the scheduling disqualification case, freeze time at
 `scheduling_fixture_file`. Restore the clock after each run and provision
 fresh fixtures before rerunning mutation cases. The fixture creates
 disqualified entries through the withdrawal API at a controlled late instant.
-It seeds legacy scheduling conflicts and completed Edition states using
-migration credentials.
+It seeds legacy scheduling conflicts using migration credentials and completes
+the historical Edition through HTTP with a results PDF.
+
+## Full backend acceptance
+
+Run against a disposable Compose project with its own database and attachments.
+The BDD override disables demonstration seeding and mounts the fixture directory
+read-only in PostgreSQL for the existing deadline clock-file cases. The test
+runner freezes the shared decision clock, provisions historical records and
+executes each controlled-time case serially. All business requests go through HTTP.
+
+```sh
+export BACKEND_PORT=8001
+export BDD_FIXTURE_DIRECTORY=/tmp/bicycle-bdd-fixtures
+mkdir -p "$BDD_FIXTURE_DIRECTORY"
+docker compose -p bicycle-bdd -f compose.yaml -f compose.bdd.yaml up --build -d
+python -m venv .venv
+. .venv/bin/activate
+pip install -e 'backend[test]' -e scenarios
+export DATABASE_URL="postgresql://bicycle_runtime:$RUNTIME_PASSWORD@localhost:5433/bicycle"
+export BDD_MIGRATION_DATABASE_URL="postgresql://bicycle_migration:$MIGRATION_PASSWORD@localhost:5433/bicycle"
+export BDD_API_URL=http://localhost:8001
+pytest backend/tests/db_functions
+python backend/test_support/run_acceptance.py "$BDD_FIXTURE_DIRECTORY" \
+  --server-clock-file /bdd-fixtures/deadline-clock
+```
+
+Use the same locally generated session and database credentials described above.
+The fixture runner covers all twelve feature suites. The `--fixtures-only`
+option reruns the registration, scheduling, cancellation and deadline suites
+with fresh manifests. Retain the ordinary clock for other workflows.
+
+## Demonstration seed
+
+The normal Compose project initializes fictional demonstration records after
+applying migrations, before starting the API. All three accounts use the
+password `BicycleDemo2027!`.
+
+| Email | Role | Profile |
+| --- | --- | --- |
+| jane@example.test | Organiser | Sky Events |
+| john@example.test | Team Lead | Blue Heron Cycling |
+| alex@example.test | Team Lead | Cedar Wheel Club |
+
+The seed includes private draft, planned, confirmed, completed, public cancelled
+and private cancelled Editions. Completed results include a finished Team, a
+Team that did not finish and a matching PDF. Initial schedules are relative to
+the first initialization. The seed marker and records commit together after
+writing the PDFs to the persistent attachment volume, so repeating initialization
+preserves the records and schedule. The API is accessible at
+`http://localhost:8000/api/v1/` with the default port.

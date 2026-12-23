@@ -19,6 +19,9 @@ services:
     command: ["python", "db/migrate.py"]
     environment:
       MIGRATION_DATABASE_URL: postgresql://bicycle_migration:${MIGRATION_PASSWORD}@postgres/bicycle
+      DEMO_SEED: "true"
+    volumes:
+      - attachment-data:/app/private-attachments
     depends_on:
       postgres:
         condition: service_healthy

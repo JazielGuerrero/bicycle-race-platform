@@ -1,4 +1,9 @@
 services:
   postgres:
+    volumes:
+      - ${BDD_FIXTURE_DIRECTORY:-/tmp/bicycle-bdd-fixtures}:/bdd-fixtures:ro
     ports:
       - "127.0.0.1:5433:5432"
+  migrate:
+    environment:
+      DEMO_SEED: "false"
