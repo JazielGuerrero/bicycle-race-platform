@@ -6,7 +6,8 @@ from psycopg_pool import ConnectionPool
 FUNCTIONS = {
     "decision_clock": 0, "register_user": 4, "resolve_user": 1,
     "begin_sign_in": 2, "fail_sign_in": 2, "create_profile": 3,
-    "list_profiles": 2,
+    "list_profiles": 2, "read_profile": 3, "rename_profile": 4,
+    "associate_roster_member": 3, "list_roster_members": 2,
 }
 
 

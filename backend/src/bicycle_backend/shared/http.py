@@ -7,8 +7,8 @@ def response(data, status=200, **headers):
     return JSONResponse({"data": data, "status": status}, status_code=status, headers=headers)
 
 
-async def body(request: Request, model):
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+async def body(request: Request, model, media_type="application/json"):
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != media_type:
         raise HTTPException(415, "Expected JSON")
     try:
         value = await request.json()

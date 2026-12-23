@@ -53,6 +53,8 @@ async def http_error(request, exc):
 async def database_error(request, exc):
     if isinstance(exc, errors.UniqueViolation):
         return error(409, "Email already registered")
+    if isinstance(exc, errors.NoDataFound):
+        return error(404, "Profile not found")
     if isinstance(exc, errors.InsufficientPrivilege):
         return error(403, "Forbidden")
     if isinstance(exc, (PoolTimeout, OperationalError)):
