@@ -243,7 +243,7 @@ Registration:
 }
 ```
 
-Only the owning Team Lead may register, replace selections, withdraw or re-enter; the Edition Organiser has read-only entry access. The representative is the authenticated Team Lead; no extra contact input is required.
+Only the owning Team Lead may register, replace selections, withdraw or re-enter; the Edition Organiser has read-only entry access. Authenticated actors without access to an existing entry receive 403 on entry reads; absent entries return 404. The representative is the authenticated Team Lead; no extra contact input is required.
 
 Entry response:
 

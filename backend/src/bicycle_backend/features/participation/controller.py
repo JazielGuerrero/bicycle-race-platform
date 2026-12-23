@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from bicycle_backend.shared.actors import current_actor, require_role
 from bicycle_backend.shared.http import body, response
 from .ports import Profiles
-from .types import Name, Registration, Selection
+from .types import Name, Registration, Selection, EntryPatch, Reentry
 
 router = APIRouter()
 
@@ -137,4 +137,14 @@ async def replace_selection(entry_identifier: str, request: Request, actor=Depen
     details = await body(request, Selection)
     data = await run_in_threadpool(store.replace_selection, actor, profile_identifier(entry_identifier),
                                    details.selected_rider_identifiers)
+    return response(data, **{"Cache-Control": "no-store"})
+
+
+@router.patch("/entries/{entry_identifier}")
+async def patch_entry(entry_identifier: str, request: Request, actor=Depends(authorized),
+                      store: Profiles = Depends(profiles)):
+    details = (await body(request, EntryPatch, "application/merge-patch+json")).root
+    riders = details.selected_rider_identifiers if isinstance(details, Reentry) else None
+    data = await run_in_threadpool(store.patch_entry, actor, profile_identifier(entry_identifier),
+                                   details.status, riders)
     return response(data, **{"Cache-Control": "no-store"})

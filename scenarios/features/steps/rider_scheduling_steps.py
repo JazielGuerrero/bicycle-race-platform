@@ -316,7 +316,7 @@ def distinct_lead(context):
 def privacy(context):
     for actor, team in (("other", "Blue"), ("lead", "Birch")):
         response = send(context, actor, "GET", entry_path(context.scheduling_entries[team]))
-        check(response, 404)
+        check(response, 403)
     check(send(context, "visitor", "GET", entry_path(context.scheduling_entries["Blue"])), 401)
 
 
