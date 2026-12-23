@@ -50,6 +50,20 @@ def associate(lead, team, rider):
     envelope(lead.put(f"teams/{team['identifier']}/roster-memberships/{rider['identifier']}"), 201)
 
 
+def disqualify_entry(lead, edition_id, team, riders, instant):
+    entry = envelope(lead.post(f"editions/{edition_id}/entries", json={
+        "team_identifier": team["identifier"],
+        "selected_rider_identifiers": [rider["identifier"] for rider in riders],
+    }), 201)
+    try:
+        clock(instant)
+        withdrawn = envelope(merge_patch(lead, f"entries/{entry['identifier']}", {"status": "withdraw"}), 200)
+        assert withdrawn["status"] == "disqualified"
+    finally:
+        clock("2027-06-20T00:00:00Z")
+    return entry["identifier"]
+
+
 def seed_entry(db, edition_id, team, owner, riders, status):
     identifier = uuid4()
     db.execute("""INSERT INTO entries(identifier,edition_identifier,team_identifier,
@@ -80,7 +94,7 @@ def provision(api, directory):
             for rider in riders:
                 associate(lead, team, rider)
             if case == "disqualified_entry":
-                seed_entry(db, edition_id, team, lead_id, riders[1:], "disqualified")
+                disqualify_entry(lead, edition_id, team, riders[1:], instant)
             if case == "completed":
                 db.execute("UPDATE editions SET final_state='completed' WHERE identifier=%s", (edition_id,))
             fixture = dict(owner_credentials=owner_credentials, lead_credentials=lead_credentials,
@@ -100,10 +114,14 @@ def provision(api, directory):
             rider = named(lead, "riders", "John Doe")
             for team in teams.values():
                 associate(lead, team, rider)
-            entries = {"Blue": seed_entry(db, first, teams["Blue"], lead_id, [rider],
-                                          "disqualified" if case == "disqualified" else "participating")}
-            if case != "disqualified":
-                entries["Cedar"] = seed_entry(db, second, teams["Cedar"], lead_id, [rider], "participating")
+            if case == "disqualified":
+                entries = {"Blue": disqualify_entry(lead, first, teams["Blue"], [rider],
+                                                    "2027-07-06T12:00:00Z")}
+            else:
+                entries = {
+                    "Blue": seed_entry(db, first, teams["Blue"], lead_id, [rider], "participating"),
+                    "Cedar": seed_entry(db, second, teams["Cedar"], lead_id, [rider], "participating"),
+                }
             scheduling[case] = dict(lead=lead_credentials, organiser=organiser_credentials,
                                     editions={"first": first, "second": second},
                                     teams={alias: team["identifier"] for alias, team in teams.items()},

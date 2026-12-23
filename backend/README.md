@@ -64,6 +64,7 @@ For the scheduling disqualification case, freeze time at
 `2027-07-06T12:00:00Z`. For the seeded alert cases, freeze time at
 `2027-07-05T00:00:00Z`. Pass the generated `scheduling.json` as
 `scheduling_fixture_file`. Restore the clock after each run and provision
-fresh fixtures before rerunning mutation cases. The fixture seeds historical
-entry and completion states using migration credentials because their lifecycle
-operations are implemented in later tasks.
+fresh fixtures before rerunning mutation cases. The fixture creates
+disqualified entries through the withdrawal API at a controlled late instant.
+It seeds legacy scheduling conflicts and completed Edition states using
+migration credentials.

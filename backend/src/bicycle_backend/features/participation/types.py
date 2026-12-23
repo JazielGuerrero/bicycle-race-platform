@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, field_validator
+from typing import Literal, Union
+
+from pydantic import BaseModel, ConfigDict, field_validator, RootModel
 
 
 class Name(BaseModel):
@@ -38,3 +40,16 @@ def canonical_uuid(value):
     if str(UUID(value)) != value:
         raise ValueError("Invalid identifier")
     return value
+
+
+class Withdrawal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["withdraw"]
+
+
+class Reentry(Selection):
+    status: Literal["participating"]
+
+
+class EntryPatch(RootModel[Union[Withdrawal, Reentry]]):
+    pass

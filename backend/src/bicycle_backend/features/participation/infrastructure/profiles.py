@@ -40,3 +40,7 @@ class PostgresProfiles:
     def replace_selection(self, actor, identifier, riders):
         return self.gateway.call("save_entry", UUID(actor["identifier"]), None, None,
                                  identifier, [UUID(rider) for rider in riders])
+
+    def patch_entry(self, actor, identifier, status, riders):
+        return self.gateway.call("patch_entry", UUID(actor["identifier"]), identifier, status,
+                                 [UUID(rider) for rider in riders] if riders is not None else None)
