@@ -10,6 +10,6 @@ Frontend test cases may cover only src/state. Backend unit tests may cover only 
 
 ## Persistence
 
-All application database queries are PostgreSQL functions. Python may invoke allowlisted functions using bound parameters and driver transaction control; do not introduce table queries or an ORM. Schema/function DDL belongs in versioned migrations.
+All application database queries are PostgreSQL functions. Python may invoke allowlisted functions using bound parameters and driver transaction control; do not introduce table queries or an ORM. Schema/function DDL belongs in versioned migrations. PostgreSQL functions perform parameterized persistence only. Feature controllers own all domain rules, authorization, validation and API mapping. Controllers orchestrate check/read/decision/write operations using a single transaction through feature-local ports and acquire transaction-scoped locks before reading facts or the decision clock. Database-function unit tests verify persistence and structural integrity. Domain behavior is covered by Behave over HTTP.
 
 Do not implement product behavior in scaffolding tasks. Do not claim empty test suites validate behavior.

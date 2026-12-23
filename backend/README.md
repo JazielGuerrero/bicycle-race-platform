@@ -1,15 +1,15 @@
 # Backend foundation
 
-FastAPI uses independent vertical slices and PostgreSQL functions for persistence. Authentication is the reference slice.
+FastAPI uses independent vertical slices and PostgreSQL functions for persistence. Controllers own business decisions and use feature-local transaction ports for persistence facts and writes.
 
 - `features/auth/controller.py` validates requests and orchestrates registration and session issuance.
 - `features/auth/types.py` and `ports.py` own the request contracts and account interface.
-- `features/auth/infrastructure/accounts.py` implements Argon2 hashing and account persistence. The rolling sign-in limit is ten failures per normalized email and connection address in 60 seconds. An advisory transaction lock serializes verification and failure recording for that pair.
+- `features/auth/infrastructure/accounts.py` supplies Argon2 hashing and the transaction implementation. The auth controller enforces the rolling sign-in limit is ten failures per normalized email and connection address in 60 seconds. An advisory transaction lock serializes verification and failure recording for that pair.
 - `shared/actors.py` validates encrypted, signed JWTs and resolves the current user through the database gateway. Sessions expire 30 days after issuance.
-- `shared/database/gateway.py` limits calls to registered functions with bound parameters. SQL migrations own constraints and functions. The runtime role has function execution privileges.
+- `shared/database/gateway.py` limits calls to registered functions with bound parameters. SQL migrations own structural constraints and persistence functions. The runtime role has function execution privileges.
 - `shared/events.py` supplies committed-change event contracts and asynchronous dispatch. The composition root owns dependency wiring and subscriber registration.
 
-Organiser creation belongs to the editions slice. Team and Rider creation belongs to participation. The profile adapters enforce owner assignment through PostgreSQL functions and the controllers require the appropriate authenticated role.
+Organiser creation belongs to the editions slice. Team and Rider creation belongs to participation. Their controllers enforce ownership and role requirements, and select the values to persist.
 
 ## Run locally with Compose
 
@@ -44,7 +44,7 @@ expired_cookie=$(python backend/test_support/expired_session.py)
 (cd scenarios && behave features/account_access.feature -D api_base_url=http://localhost:8001 -D expired_session_cookie="$expired_cookie")
 ```
 
-The fixture creates an independent account over HTTP, then signs and encrypts a token with a past expiry using the isolated backend's keys. The throttling case waits for the actual 60-second window. The clock driver accepts a UTC timestamp, or `freeze <timestamp>`, and `reset` or `restore`. Invoke it using the activated environment and `BDD_MIGRATION_DATABASE_URL`. It replaces the dedicated database's decision-clock function using migration credentials. Both API session decisions and database business decisions use this function. Run controlled-clock scenarios serially and restore the clock after each. Product HTTP routes expose no clock control.
+The fixture creates an independent account over HTTP, then signs and encrypts a token with a past expiry using the isolated backend's keys. The throttling case waits for the actual 60-second window. The clock driver accepts a UTC timestamp, or `freeze <timestamp>`, and `reset` or `restore`. Invoke it using the activated environment and `BDD_MIGRATION_DATABASE_URL`. It replaces the dedicated database's decision-clock function using migration credentials. API session decisions and feature controllers use this authoritative clock. Run controlled-clock scenarios serially and restore the clock after each. Product HTTP routes expose no clock control.
 
 All data in the isolated environment can be removed with `docker compose -p bicycle-bdd -f compose.yaml -f compose.bdd.yaml down -v` when finished.
 
@@ -117,3 +117,28 @@ the first initialization. The seed marker and records commit together after
 writing the PDFs to the persistent attachment volume, so repeating initialization
 preserves the records and schedule. The API is accessible at
 `http://localhost:8000/api/v1/` with the default port.
+
+## Persistence boundary migration
+
+Migration 0011 replaces the domain-bearing functions and removes the profile
+rename trigger and product validation checks. Existing rows and seed markers
+are retained. Controller-owned transactions use the same advisory lock for
+participation-sensitive writes, publication, profile changes and document
+replacement. The controllers read the authoritative clock after acquiring locks.
+The database runtime role executes only the allowlisted persistence functions.
+
+| Former functions | Controller owning decisions |
+| --- | --- |
+| register_user, user_summary, begin_sign_in, fail_sign_in | auth (registration, normalization, throttle and response) |
+| profile_role, create_profile, list_profiles | editions and participation (role and ownership) |
+| owned_profile, read_profile, rename_profile, associate_roster_member, list_roster_members | participation (profile and roster access) |
+| create_edition, edition_summary, edition_deadline, list_editions, read_edition, patch_edition, lock_owned_draft, completion_requirements, completion_document_identifier | editions (setup, lifecycle, deadlines and completion) |
+| reject_draft_registration, save_entry (both overloads), patch_entry, entry_summary, entry_conflicts, read_entry, list_owned_entries, read_draft_entries, update_entry_names and refresh_entry_names trigger | participation (registration, scheduling, withdrawals and snapshots) |
+| document_summary, results_document_summary, replace_setup_document, read_setup_document, replace_results_document, read_results_document | attachments (document access and replacement) |
+| result_summary, valid_result, save_result, read_result, read_results, completion_requirements | results (result preparation, visibility, ordering and completion projection) |
+| demo_seed_needed, initialize_demo | db/seed.py (seed-specific provisioning) |
+
+The generic clock and active attachment identifier lookup remain persistence
+facts. The replacement resolve_user function retrieves actor identity fields
+for shared authenticated actor resolution. Database-function tests exercise query behavior and structural
+integrity. HTTP acceptance tests exercise product rules.
