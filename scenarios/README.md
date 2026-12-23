@@ -51,3 +51,19 @@ the REST API. The fixture directory describes preconditions only. Scenario steps
 authenticate, verify fixture state, send registration requests, and assert
 observable results over HTTP. The current endpoint-free scaffold has no
 controlled-clock fixture provisioning mechanism.
+
+## Supporting-document scenarios with scheduled-start boundaries
+
+Run `behave features/supporting_documents.feature -D api_base_url=http://localhost:8000`.
+For the results scenarios, additionally supply
+`-D document_clock_fixture=/absolute/path/to/clock-fixture` pointing to a
+test-environment executable. It must freeze the isolated API and its database
+clock together at the UTC RFC 3339 timestamp passed as its single argument, and
+restore normal time when invoked with `reset`. The clock must remain fixed
+until the next invocation, including during requests and transactions. Use
+an isolated backend and run these scenarios serially. The fixture is external
+to the application and requires no HTTP clock endpoint. The scenarios create
+their accounts, Edition, Teams and entries via HTTP and verify their state
+before making document requests. Without a configured fixture, results
+scenario setup reports an explicit failure. The current scaffold does not yet
+provide a controllable database/API clock environment.
