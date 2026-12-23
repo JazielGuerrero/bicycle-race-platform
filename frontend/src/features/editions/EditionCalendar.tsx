@@ -2,6 +2,8 @@ import { Button } from "@heroui/react/button";
 import { Card } from "@heroui/react/card";
 import { Chip } from "@heroui/react/chip";
 import { Label } from "@heroui/react/label";
+import { ListBox } from "@heroui/react/list-box";
+import { Select } from "@heroui/react/select";
 import { Skeleton } from "@heroui/react/skeleton";
 import { Typography } from "@heroui/react/typography";
 import { useSignal, useComputed } from "@preact/signals";
@@ -43,21 +45,28 @@ const EditionCalendar = () => {
           Editions
         </Typography.Heading>
         <div className="flex items-center gap-2">
-          <Label htmlFor="edition-status">Status</Label>
-          <select
-            id="edition-status"
-            className="min-h-11 rounded-lg border border-border bg-surface px-3"
+          <Select
+            className="flex flex-row items-center gap-2"
             value={filter.value}
-            onChange={(event) => {
-              filter.value = event.currentTarget.value as EditionStatus | "all";
+            onChange={(value) => {
+              filter.value = (value ?? "all") as EditionStatus | "all";
             }}
           >
-            <option value="all">All statuses</option>
-            <option value="planned">Planned</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
+            <Label>Status</Label>
+            <Select.Trigger className="min-h-11">
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item id="all">All statuses</ListBox.Item>
+                <ListBox.Item id="planned">Planned</ListBox.Item>
+                <ListBox.Item id="confirmed">Confirmed</ListBox.Item>
+                <ListBox.Item id="completed">Completed</ListBox.Item>
+                <ListBox.Item id="cancelled">Cancelled</ListBox.Item>
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </div>
       </div>
       {loading.value ? (
