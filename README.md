@@ -1,6 +1,6 @@
 # Bicycle race platform
 
-One-day race PoC with backend account access and protected profile creation.
+One-day bicycle race platform PoC.
 
 | Directory | Responsibility |
 |---|---|
@@ -12,7 +12,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for approved lifecycle, ownership, publi
 
 ## Current implementation
 
-The backend provides account registration, session management and protected Organiser, Team and Rider profile creation and collections. See [backend setup and tests](backend/README.md) for Compose, migrations, isolated testing and the authentication reference slice. The frontend remains an empty mount point; Edition lifecycle, participation, results and documents are subsequent implementation work.
+The backend provides account and session management, Organiser and Team Lead profiles, Edition lifecycle, Team participation, supporting PDFs and public results. See [backend setup and tests](backend/README.md) for Compose startup, migrations, demonstration credentials and the full HTTP acceptance runner. The frontend remains an empty mount point.
 
 ## Testing policy
 

@@ -1,16 +1,14 @@
 # Backend BDD project
 
-Use [Behave](https://github.com/behave/behave) with Gherkin files in features/ and Python HTTP step definitions in features/steps/. Future environment hooks belong in features/environment.py. The scaffold has a feature description only: no scenarios or steps are implemented.
-
-In a Python development environment: `python -m pip install .`, then `behave --dry-run` from this directory to inspect feature discovery. Once scenarios exist, `behave -D api_base_url=http://localhost:8000` will supply the intended backend address through context.config.userdata; the HTTP client/hooks must be implemented in their tasks. This setting does not start a backend.
-
-Test backend behavior through HTTP: ownership, lifecycle, publication, participation, concurrency, documents and final states. Use isolated fixtures and observable outcomes; do not call internal services to bypass the API. Tests of PostgreSQL functions themselves belong in ../backend/tests/db_functions. No product scenarios or fake passing placeholder steps are added here.
-
-Docker-based test execution, service startup and fixture reset remain future packaging work. An empty dry-run is only a structure check, not acceptance evidence. Behave's [feature layout documentation](https://behave.readthedocs.io/en/stable/gherkin/) describes this directory convention.
+The twelve Behave feature suites exercise the backend through its HTTP endpoints.
+Use the [backend integration runner](../backend/README.md#full-backend-acceptance)
+for a repeatable Compose-backed invocation of all twelve suites and the
+PostgreSQL function unit tests. Individual feature commands remain available
+for targeted reruns. A dry-run checks scenario discovery only.
 
 ### Registration deadline boundary scenarios
 
-Run `behave features/registration_deadline.feature -D api_base_url=http://localhost:8000 -D deadline_clock_file=/absolute/path/to/clock` against an isolated, disposable backend and database. The clock file is test infrastructure, not an API endpoint. Start both processes with a frozen UTC wall clock reading that same existing file (for example, libfaketime with `TZ=UTC`, `FAKETIME_TIMESTAMP_FILE` set to the path, `FAKETIME_NO_CACHE=1`, `FAKETIME_DONT_FAKE_MONOTONIC=1`, and its library preloaded). Initialize the file to `2027-06-28 00:00:00`. Plain timestamps without an @ prefix freeze time. Ensure the processes honor file changes before running these tests. Do not use a shared or production backend: each scenario resets time and creates new accounts and resources through HTTP. Execute sequentially on that isolated instance.
+Run `behave features/registration_deadline.feature -D api_base_url=http://localhost:8000 -D deadline_clock_file=/absolute/path/to/clock` against an isolated, disposable backend and database. Initialize the existing file to `2027-06-28 00:00:00` UTC. Configure `backend/test_support/clock.py file <server-path>` to read the same file on the PostgreSQL host. The isolated Compose override provides the shared mount. Execute serially and use `clock.py reset` after the feature. The clock is external test infrastructure and all business requests use HTTP.
 
 ### Team registration deadline fixtures
 
@@ -49,8 +47,7 @@ and reset fixture data before reruns.
 Provision the isolated time fixtures and pin the database decision clock outside
 the REST API. The fixture directory describes preconditions only. Scenario steps
 authenticate, verify fixture state, send registration requests, and assert
-observable results over HTTP. The current endpoint-free scaffold has no
-controlled-clock fixture provisioning mechanism.
+observable results over HTTP. Use `backend/test_support/registration_fixtures.py` to provision the manifests.
 
 ## Supporting-document scenarios with scheduled-start boundaries
 
@@ -65,8 +62,7 @@ an isolated backend and run these scenarios serially. The fixture is external
 to the application and requires no HTTP clock endpoint. The scenarios create
 their accounts, Edition, Teams and entries via HTTP and verify their state
 before making document requests. Without a configured fixture, results
-scenario setup reports an explicit failure. The current scaffold does not yet
-provide a controllable database/API clock environment.
+scenario setup reports an explicit failure. Use `backend/test_support/clock.py` as the executable.
 
 ### Team Result preparation scenarios
 
@@ -85,8 +81,7 @@ argument, hold the backend **and database decision clock** at that instant until
 the next invocation, and accept `reset` to restore the original clock and
 release its fixture. Run serially against a dedicated backend. In particular,
 waiting until a wall-clock timestamp is insufficient to test exact equality at
-scheduled start. No runtime API clock override is used. The scaffold does not
-yet supply this isolated clock controller. Missing clock configuration fails
+scheduled start. No runtime API clock override is used. Use `backend/test_support/clock.py` as the executable. Missing clock configuration fails
 the precondition explicitly.
 
 ### Edition completion tests
@@ -102,4 +97,4 @@ test clock after preparation to isolate the strict start prerequisite while
 retaining the recorded results and PDF. Run these cases serially against an
 isolated backend. A missing clock driver fails the scenario explicitly.
 
-The scaffold currently provides neither the domain endpoints nor a clock driver.
+Use `backend/test_support/clock.py` as the executable.

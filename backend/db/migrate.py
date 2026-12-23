@@ -17,3 +17,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if os.environ.get("DEMO_SEED", "false").lower() == "true":
+        from seed import seed
+        seed()
