@@ -141,7 +141,7 @@ POST /editions uses multipart/form-data with exactly:
 | name | Edition name. |
 | setup_document | One PDF, at most 10,485,760 bytes. |
 
-The server creates the ownership association, draft status, one_day type and single Race.
+The server creates the ownership association, draft status, one_day type and single Race. The Race representation contains its identifier and, when supplied, route_text; it has no name field.
 
 Example response:
 
@@ -165,7 +165,7 @@ Example response:
 }
 ```
 
-Incomplete optional draft fields are omitted. The Edition representation additionally contains the supplied setup fields shown below, except that `responsible_organiser_identifier` is represented by `responsible_organiser` (identifier and name), and `route_text` is nested inside `race`. It includes `registration_deadline` when computable. Every Edition read and successful write returns this representation; collection reads return an array. The setup document uses Document metadata defined below. The owner reference is omitted from public projections.
+Incomplete optional draft fields are omitted. The Edition representation additionally contains the supplied setup fields shown below, except that `responsible_organiser_identifier` is represented by `responsible_organiser` (identifier and name), and `route_text` is nested inside `race`. It includes `registration_deadline` when computable. Every Edition read and successful write returns this representation; collection reads return an array. The setup document uses Document metadata defined below. Public projections include the responsible Organiser object with its identifier and name. The owning user identifier is available only to the owning Organiser. Public projections omit the owning user account, including its name, email and other authentication details.
 
 ### Draft setup update
 
@@ -268,6 +268,8 @@ Entry response:
 
 Entry reads and writes return the Entry object above. Entry collections return arrays. `scheduling_conflicts` is an array of human-readable strings describing current conflicts visible to the caller.
 
+Selection replacement is allowed only on a participating entry; withdrawn and disqualified entries return 409.
+
 Names in this representation are the Edition-specific values. They follow profile updates before the deadline and remain frozen afterward.
 
 Selection replacement:
@@ -288,7 +290,7 @@ PATCH /api/v1/entries/{entry_identifier}
 { "status": "withdraw" }
 ```
 
-The server determines the stored outcome:
+Only participating entries may be withdrawn. A repeated withdrawal request against an entry already marked withdraw or disqualified returns 409 and preserves its status. The server determines the stored outcome:
 
 | Withdrawal time | Outcome |
 | --- | --- |
@@ -307,9 +309,9 @@ Re-entry:
 }
 ```
 
-This updates the same withdrawn entry atomically, rechecking deadline, capacity, roster, Rider counts and conflicts. Re-entry from disqualified is prohibited.
+This updates the same withdrawn entry atomically, rechecking deadline, capacity, roster, Rider counts and conflicts. Re-entry from participating or disqualified returns 409.
 
-Repeated registration of an already participating Team returns 409 with an error message describing the existing registration.
+If an entry already exists for the Team and Edition, POST returns 409 for every existing status (participating, withdraw or disqualified), without changing that entry or creating another one. A Team Lead can retrieve the existing entry through GET /me/entries. Re-entry uses the PATCH operation above, subject to its prerequisites.
 
 ## 6. Documents
 
@@ -347,6 +349,8 @@ No separate per-Team/Rider document endpoint or direct storage URL is exposed.
 | PUT | /races/{race_identifier}/results/{entry_identifier} | Owning Organiser; create/replace result. |
 | GET | /races/{race_identifier}/results/{entry_identifier} | Owner before completion; public after completion. |
 | GET | /races/{race_identifier}/results | Owner preparation view before completion; public afterward. |
+
+A result write requires a participating entry belonging to the Race’s Edition. Withdrawn and disqualified entries return 409; an unknown entry or an entry belonging to a different Edition returns 404. Results collections contain only participating entries with recorded results.
 
 Finished result:
 
@@ -458,6 +462,10 @@ Publication requires complete setup and at least seven full elapsed days remaini
 
 A selected Rider cannot participate in another entry in the same Edition or another noncancelled Edition whose schedule overlaps this Edition. Schedules overlap when the other Edition starts at or before this Edition ends and ends at or after this Edition starts, including when one starts exactly as the other ends. Withdrawn and disqualified entries do not reserve capacity or cause conflicts. Rider identity is determined by resource identifier, never by matching names.
 
+Scheduling conflict checks run on the server in the same transaction as registration, re-entry and selection replacement. If any proposed selected Rider conflicts, the entire mutation is rejected with 409 and the error envelope contains a human-readable cause. For an authenticated Team Lead, the cause identifies the conflicting owned Rider and names the other Edition when visible to the caller; it contains no inaccessible entry or account information.
+
+The entry response always includes `scheduling_conflicts` as an array of strings. Each string describes one conflicting selected Rider and overlapping entry using only information visible to the caller. The array is computed from current participating entries and noncancelled Edition schedules when the entry is read or returned after a successful mutation. Withdrawn and disqualified entries and entries in cancelled Editions return an empty array. Successful participation changes normally return an empty array because conflicting selections are rejected. Once a conflict ceases, subsequent reads omit its alert automatically. The API does not maintain a separate alert resource.
+
 Team and Rider names in entries follow profile edits only while the Edition is nonfinal and the registration deadline has not been reached. At the registration deadline they remain frozen; cancellation freezes them immediately. Profile and roster changes cannot delete locked selections. Published setup retains the responsible Organiser identity as published.
 
 Responses expose the computed registration deadline.
@@ -506,6 +514,19 @@ The following table specifies success payloads and endpoint-specific error statu
 | PUT /races/{race_identifier}/results/{entry_identifier} | Finished or DNF result | 201 or 200 Result | 401, 403, 404, 409, 422 |
 | GET /races/{race_identifier}/results/{entry_identifier} | — | 200 Result | 404 |
 | GET /races/{race_identifier}/results | — | 200 Results collection | 404 |
+
+### Collection ordering
+
+All collection GET responses return the full permitted set in the following default order. Use ascending UUID identifier order as the final tie-breaker unless another tie-breaker is specified. Compare names case-insensitively with a consistent ordering for all requests.
+
+| Collection | Order |
+| --- | --- |
+| Organisers, Teams, Riders and Team rosters | Name ascending, then resource identifier. |
+| Public and owned Editions | Scheduled start ascending; Editions without a scheduled start last; then Edition identifier. |
+| Owned entries and Edition entries | Edition-specific Team name ascending, then entry identifier. |
+| Team Results | Finished before did_not_finish; finished results by position ascending; ties and did_not_finish by entry identifier. |
+
+Nested selected Riders use the same name/identifier order as rosters. Missing-result entry identifiers are sorted by UUID. Scheduling conflict strings are sorted lexicographically.
 
 ### Field validation
 

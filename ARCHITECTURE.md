@@ -4,16 +4,6 @@ Review draft, revised 22 December 2026. Incorporates the current product-definit
 
 ## 1. Components and project architecture
 
-```mermaid
-flowchart LR
-    B[Preact + Signals + HeroUI] -->|JSON and multipart| W[Web: static SPA + same-origin API proxy]
-    W --> A[FastAPI: REST API, JWT cookies, uploads, downloads]
-    A -->|Parameterised function calls| D[(PostgreSQL: domain functions and data)]
-    A --> F[(Private file volume)]
-    I[One-shot migration and seed initialiser] --> D
-    I --> F
-```
-
 The frontend is a single-page application (SPA) served as static assets. It calls a RESTful FastAPI backend through the same-origin API proxy. Use a modular monolith for the backend. The web container exposes one localhost port. FastAPI validates HTTP inputs and sealed JWT session cookies and manages file I/O; PostgreSQL functions enforce ownership, business rules, reads and mutations. Only the API accesses private attachment bytes. Database and files use named volumes. No scheduler, worker, broker, external account or paid API is required.
 
 **Frontend:** follow attached AGENTS.md and DESIGN.md: `src/config`, `state/<domain>`, `features`, `pages`, `components`. State modules expose one immutable UPPER_CASE object with readonly signals/actions. `_backend.ts` functions call `doRequest`, preserve DTOs and leave transformation to state actions. Expected failures use Result values; log errors without sensitive payloads. Features/pages own form, loading and modal state using Signals; pages compose features, shared components remain stateless, and feature-private components stay local. Follow the attachment's arrow functions, named exports, naming, action ordering and dependency review. Backend rules remain authoritative; frontend checks provide feedback.
@@ -34,12 +24,12 @@ Use Preact 11, Signals and React compatibility aliases consistently in Vite, Typ
 | Entity | Proposed mapping and invariants |
 |---|---|
 | User | Name, unique email identity, password hash, exactly one role. Authentication uses a JWT session in a sealed HttpOnly cookie, validated by the API. |
-| Organiser | Name; distinct responsible identity. Edition stores responsible_organiser_id and owner_user_id. Only its owning Organiser user controls the Edition; no delegation workflow. |
+| Organiser | Name; distinct responsible identity. Edition stores responsible_organiser_id and owner_user_id. Public Edition responses expose the responsible Organiser identifier and name; the owning user account is private. Only its owning Organiser user controls the Edition; no delegation workflow. |
 | Edition | Name, edition/year, one_day, owner/Organiser, scheduled start/end and time zone, four limits, lifecycle markers, published_at, final_state/final_at, setup attachment. Draft fields other than name/setup PDF may be incomplete. |
-| Race | edition_id PK/FK, name if supplied, route text. Create with Edition atomically; no independent creation/deletion through API functions, ensuring exactly one. Schedule is projected from Edition. |
+| Race | edition_id PK/FK and route text. Create with Edition atomically; no independent creation/deletion through API functions, ensuring exactly one. Schedule is projected from Edition. |
 | Team / Rider / RosterMembership | Team and Rider each belong to one Team Lead. Unique Team–Rider association; both must have the same owner. Rider may be in several Teams under that owner. No cross-lead sharing or matching of identical names. |
 | EditionTeamEntry / EntrySelection | Unique(edition,team); representative/lead association; participating/withdraw/disqualified; selection rows unique(entry,rider); copied Team/Rider names and source IDs. Re-entry updates this entry. |
-| TeamResult | Unique(race,entry); outcome finished/did_not_finish. Finished requires positive integer position and positive whole-second duration. DNF requires both absent. Race and entry must refer to the same Edition. |
+| TeamResult | Unique(race,entry); outcome finished/did_not_finish. Finished requires positive integer position and positive whole-second duration. DNF requires both absent. Race and entry must refer to the same Edition. Results may be recorded only for participating entries. |
 | Attachment | Generated private key, filename, byte count, media metadata, owner, readiness. Exactly one setup PDF per Edition and at most one current shared results PDF per Race. All results resolve the shared document through Race. |
 
 Every database table has a unique UUID `identifier` column. Internal primary and foreign keys remain private; API resource lookups, paths and references use UUID identifiers.
@@ -52,16 +42,6 @@ Represent durations using arbitrary-precision PostgreSQL numeric with explicit c
 
 ## 3. State, deadlines and concurrency
 
-```mermaid
-stateDiagram-v2
-    draft --> planned: Owner publishes complete setup; at least seven full days before registration closes
-    planned --> confirmed: Registration deadline reached
-    confirmed --> completed: Owner action after scheduled start; all prerequisites
-    draft --> cancelled: Owner cancels
-    planned --> cancelled: Owner cancels
-    confirmed --> cancelled: Owner cancels
-```
-
 Store publication/final-state markers; derive planned versus confirmed from server time and the registration deadline. Drafts are owner-only. A cancelled draft stays private because published_at is absent; a previously published cancelled Edition stays public. No confirmed-to-planned transition, rescheduling or registration reopening exists.
 
 | Action | Rule |
@@ -69,15 +49,15 @@ Store publication/final-state markers; derive planned versus confirmed from serv
 | Create/save draft | Name and exactly one setup PDF required at creation; no publication deadline restriction. Remaining setup may be incomplete. |
 | Publish | Owner; complete name/year, responsible identity, schedule/time zone, route text, all limits and setup PDF; at least seven full elapsed days remain before the registration deadline. Exactly seven days is allowed. |
 | Edit setup/document | Owner and draft only. Publication locks schedule, limits, route and setup PDF permanently. |
-| Register/re-enter/select | Published, nonfinal, strictly before the registration deadline; ownership, roster, limits, capacity and conflict checks pass. Re-entry only from withdraw. |
-| Withdraw | Participating, nonfinal, strictly before the scheduled start. At or before the registration deadline, store `withdraw`; after the registration deadline, store `disqualified`. Release active capacity. |
-| Results/results PDF | Owning Organiser, published, nonfinal, strictly after the scheduled start. |
+| Register/re-enter/select | Published, nonfinal, strictly before the registration deadline; ownership, roster, limits, capacity and conflict checks pass. Selection replacement requires a participating entry. Re-entry only from withdraw, using the existing entry; another registration POST for the same Team and Edition returns 409. |
+| Withdraw | Participating, nonfinal, strictly before the scheduled start. At or before the registration deadline, store `withdraw`; after the registration deadline, store `disqualified`. Release active capacity. Repeated withdrawal of a nonparticipating entry returns 409 without changing its outcome. |
+| Results/results PDF | Owning Organiser, published, nonfinal, strictly after the scheduled start. Individual results require a participating entry. |
 | Complete | Owner, nonfinal, strictly after the scheduled start, every participating entry has a valid finished/DNF result and ready shared PDF. Reaching the scheduled end or minimum Team count is not a prerequisite. |
 | Cancel | Owner, any nonfinal state. All final-state modifications/reopening denied. |
 
 For correctness with minimal PoC machinery, serialize participation-sensitive mutations using one transaction-scoped PostgreSQL advisory lock, then lock affected Edition/profile rows in stable ID order. This includes registration, selection, withdrawal, cancellation, completion and profile/roster updates. The coarse lock is deliberately simple but limits concurrent writes across Editions; later replace it with consistently ordered per-Rider/Edition locks. Public reads remain concurrent. Read database clock_timestamp once after locks for the decision, never client/request-arrival or transaction-start time. [PostgreSQL locks](https://www.postgresql.org/docs/18/explicit-locking.html), [time functions](https://www.postgresql.org/docs/18/functions-datetime.html).
 
-Under READ COMMITTED, count participating entries after acquiring locks and insert/re-enter atomically. Withdrawn/disqualified entries release capacity. For every selected Rider, reject another participating selection in this Edition or another noncancelled Edition whose schedule overlaps this Edition: the other Edition starts at or before this Edition ends and ends at or after this Edition starts. Touching schedule boundaries count as overlap. Ignore withdrawn/disqualified entries; never compare different Rider IDs by personal data. The shared mutation lock closes cross-Edition check/insert races. Published schedules cannot create new conflicts; compute current conflict alerts on owner reads if needed so resolved alerts disappear without a job or email.
+Under READ COMMITTED, count participating entries after acquiring locks and insert/re-enter atomically. Withdrawn/disqualified entries release capacity. For every selected Rider, reject another participating selection in this Edition or another noncancelled Edition whose schedule overlaps this Edition: the other Edition starts at or before this Edition ends and ends at or after this Edition starts. Touching schedule boundaries count as overlap. Ignore withdrawn/disqualified entries; never compare different Rider IDs by personal data. The shared mutation lock closes cross-Edition check/insert races. Published schedules cannot create new conflicts. Derive scheduling conflict alerts on entry reads from current participating selections and noncancelled Edition schedules. Withdrawn and disqualified entries return an empty alert list, as do entries of cancelled Editions. Recompute after changes so resolved alerts disappear automatically. Do not store stale alerts or expose inaccessible entry details. The API returns a 409 error for a rejected conflicting mutation.
 
 Completion rechecks results/document under the same lock and commits final_state=completed. Public result rows and document metadata use this one committed publication gate; a combined response reads both in one snapshot. No separate published flags or file movement at completion. Requests straddling completion may see different committed states, but cannot expose drafts.
 
@@ -98,7 +78,7 @@ Psycopg owns commit/rollback. Stable-resource PUT replaces selections/results. E
 | Organiser owner | `GET /editions/{edition_identifier}/entries` reads participation. `PUT /races/{race_identifier}/results/{entry_identifier}` prepares a result; result GETs expose preparation and missing completion prerequisites. `PUT /races/{race_identifier}/results-document` manages the shared PDF. |
 | Public | `GET /editions` and `GET /editions/{edition_identifier}` expose published Editions; `GET /editions/{edition_identifier}/setup-document` downloads the published setup PDF. Result GETs and `GET /races/{race_identifier}/results-document` become public at completion. |
 
-JSON success responses carry `data` and numeric `status`; JSON failures carry an `error` string and numeric `status`. Status matches the HTTP response. Collections return all permitted records without pagination. PDF downloads and 204 responses are exceptions. Public DTOs omit credentials/private profile information. FastAPI OpenAPI and TypeScript contracts stay aligned.
+JSON success responses carry `data` and numeric `status`; JSON failures carry an `error` string and numeric `status`. Status matches the HTTP response. Collections return all permitted records without pagination, ordered deterministically as specified in the API contract. PDF downloads and 204 responses are exceptions. Public DTOs omit credentials/private profile information. FastAPI OpenAPI and TypeScript contracts stay aligned.
 
 ## 5. Authentication and attachment boundary
 
