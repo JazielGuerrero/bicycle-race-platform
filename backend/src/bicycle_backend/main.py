@@ -4,7 +4,7 @@ import os
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from psycopg import Error, OperationalError, errors
+from psycopg import Error, OperationalError
 from psycopg_pool import ConnectionPool, PoolTimeout
 from starlette.exceptions import HTTPException
 
@@ -64,16 +64,6 @@ async def http_error(request, exc):
 @app.exception_handler(Error)
 @app.exception_handler(PoolTimeout)
 async def database_error(request, exc):
-    if isinstance(exc, errors.RaiseException):
-        return error(409, str(exc.diag.message_primary))
-    if isinstance(exc, errors.InvalidParameterValue):
-        return error(422, str(exc.diag.message_primary))
-    if isinstance(exc, errors.UniqueViolation):
-        return error(409, "Email already registered")
-    if isinstance(exc, errors.NoDataFound):
-        return error(404, "Profile not found")
-    if isinstance(exc, errors.InsufficientPrivilege):
-        return error(403, "Forbidden")
     if isinstance(exc, (PoolTimeout, OperationalError)):
         return error(503, "Database unavailable")
     logging.error("Database failure", exc_info=exc)

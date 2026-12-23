@@ -1,13 +1,13 @@
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, RootModel
 
 
 class Finished(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     outcome: Literal["finished"]
-    position: Annotated[int, Field(gt=0)]
-    duration_seconds: Annotated[str, Field(pattern=r"^[0-9]*[1-9][0-9]*$")]
+    position: int
+    duration_seconds: str
 
 
 class DidNotFinish(BaseModel):

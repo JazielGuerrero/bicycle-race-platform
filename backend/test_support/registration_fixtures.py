@@ -65,14 +65,15 @@ def disqualify_entry(lead, edition_id, team, riders, instant):
 
 
 def seed_entry(db, edition_id, team, owner, riders, status):
-    identifier = uuid4()
-    db.execute("""INSERT INTO entries(identifier,edition_identifier,team_identifier,
-        representative_user_identifier,status,team_name) VALUES (%s,%s,%s,%s,%s,%s)""",
-        (identifier, edition_id, team["identifier"], owner, status, team["name"]))
+    identifier = db.execute(
+        "SELECT bicycle.insert_entry(%s,%s,%s,%s,%s)",
+        (edition_id, team["identifier"], owner, team["name"], status),
+    ).fetchone()[0]["identifier"]
     for rider in riders:
-        db.execute("INSERT INTO entry_riders VALUES (%s,%s,%s)",
+        db.execute("SELECT bicycle.insert_entry_rider(%s,%s,%s)",
                    (identifier, rider["identifier"], rider["name"]))
-    return str(identifier)
+    return identifier
+
 
 
 def provision(api, directory):

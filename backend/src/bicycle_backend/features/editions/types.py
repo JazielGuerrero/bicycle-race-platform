@@ -3,19 +3,12 @@ import re
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, PositiveInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, PositiveInt, field_validator
 
 
 class Name(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str
-
-    @field_validator("name")
-    @classmethod
-    def nonempty(cls, value):
-        if not value.strip():
-            raise ValueError("Empty name")
-        return value.strip()
 
 
 class SetupPatch(BaseModel):
@@ -52,7 +45,10 @@ class SetupPatch(BaseModel):
     @classmethod
     def timestamp(cls, value):
         if value is not None:
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value):
+            if not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})",
+                value,
+            ):
                 raise ValueError("Expected timestamp with offset")
             datetime.fromisoformat(value)
         return value
@@ -66,14 +62,3 @@ class SetupPatch(BaseModel):
             except (ZoneInfoNotFoundError, ValueError):
                 raise ValueError("Invalid time zone")
         return value
-
-    @model_validator(mode="after")
-    def valid_patch(self):
-        if "name" in self.model_fields_set and self.name is None:
-            raise ValueError("Name required")
-        if "status" in self.model_fields_set:
-            if len(self.model_fields_set) != 1 or self.status not in {
-                "draft", "planned", "confirmed", "completed", "cancelled"
-            }:
-                raise ValueError("Invalid status patch")
-        return self
