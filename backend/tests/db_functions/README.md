@@ -1,3 +1,6 @@
 # Database function unit tests
 
-Only PostgreSQL database function unit tests belong here. Use an isolated real PostgreSQL instance and verify function contracts, constraints and transactional/concurrency behavior. No routes, services, file handlers or Python gateway unit tests. Backend externally observable behavior is covered through Behave in /scenarios. No test cases exist yet.
+Run `pytest backend/tests/db_functions` from the repository root with
+`DATABASE_URL` pointing to an isolated, migrated PostgreSQL database using the
+runtime role. Tests invoke the actual PostgreSQL functions and roll back their
+changes. HTTP behavior is verified by the existing Behave scenarios.

@@ -1,15 +1,49 @@
-# Backend scaffold
+# Backend foundation
 
-FastAPI modular monolith using vertical slice architecture, with PostgreSQL database functions as the persistence boundary. This package contains framework bootstrap only: no routes, database connections, domain rules or schema.
+FastAPI uses independent vertical slices and PostgreSQL functions for persistence. Authentication is the reference slice.
 
-- `src/bicycle_backend/features/`: isolated slices for auth, editions, participation, results and attachments. Each slice owns its `controller.py` and may define `types.py`, `ports.py` and `infrastructure/` as needed.
-- `src/bicycle_backend/shared/`: cross-feature contracts, domain events, common primitives and the future `database/` function gateway.
-- `src/bicycle_backend/main.py`: composition root for routers, adapter dependencies and event subscriptions.
-- `db/migrations/`: versioned schema and SQL/PLpgSQL function definitions, including privilege changes.
-- `tests/db_functions/`: the only backend unit test location; exercise actual PostgreSQL functions against an isolated database.
+- `features/auth/controller.py` validates requests and orchestrates registration and session issuance.
+- `features/auth/types.py` and `ports.py` own the request contracts and account interface.
+- `features/auth/infrastructure/accounts.py` implements Argon2 hashing and account persistence. The rolling sign-in limit is ten failures per normalized email and connection address in 60 seconds. An advisory transaction lock serializes verification and failure recording for that pair.
+- `shared/actors.py` validates encrypted, signed JWTs and resolves the current user through the database gateway. Sessions expire 30 days after issuance.
+- `shared/database/gateway.py` limits calls to registered functions with bound parameters. SQL migrations own constraints and functions. The runtime role has function execution privileges.
+- `shared/events.py` supplies committed-change event contracts and asynchronous dispatch. The composition root owns dependency wiring and subscriber registration.
 
-Features must never reference other features. Communicate through shared domain events, ordinarily dispatched fire-and-forget after commit. Use local types and interfaces even when they duplicate another feature's types. Database calls reside in feature infrastructure and use the shared parameterised function gateway. Required business invariants are enforced transactionally in PostgreSQL functions. See [ARCHITECTURE.md](../ARCHITECTURE.md) for the full backend design.
+Organiser creation belongs to the editions slice. Team and Rider creation belongs to participation. The profile adapters enforce owner assignment through PostgreSQL functions and the controllers require the appropriate authenticated role.
 
-In a Python development environment: `python -m pip install -e '.[test]'`, then `uvicorn bicycle_backend.main:app`. The bootstrap exposes no endpoints. No database functions or test cases exist, so pytest has nothing to execute yet. Do not add router/service unit tests or a separate API integration suite; backend behavior belongs in ../scenarios.
+## Run locally with Compose
 
-Auth/password, file-upload and migration dependencies will be selected in their implementation tasks. No host setup is part of the eventual user workflow: future Docker Compose packaging must run everything automatically.
+From the repository root, set the following shell variables. Generate fresh secrets for each deployment.
+
+```sh
+export MIGRATION_PASSWORD="$(openssl rand -hex 24)"
+export RUNTIME_PASSWORD="$(openssl rand -hex 24)"
+export SESSION_SIGNING_KEY="$(openssl rand -hex 32)"
+export SESSION_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_')"
+export SESSION_SECURE=false
+docker compose up --build
+```
+
+The backend listens on localhost:8000. Set `SESSION_SECURE=true` when serving via HTTPS. PostgreSQL uses a named volume, and the one-shot migration service applies pending migrations before the backend starts. Retain the generated database and session secrets between restarts.
+
+## Isolated account-access tests
+
+Use an isolated Compose project and a distinct backend port. For direct test access to PostgreSQL, use the following optional override file.
+
+```sh
+export BACKEND_PORT=8001
+docker compose -p bicycle-bdd -f compose.yaml -f compose.bdd.yaml up --build -d
+python -m venv .venv
+. .venv/bin/activate
+pip install -e 'backend[test]' -e scenarios
+export DATABASE_URL="postgresql://bicycle_runtime:$RUNTIME_PASSWORD@localhost:5433/bicycle"
+export BDD_MIGRATION_DATABASE_URL="postgresql://bicycle_migration:$MIGRATION_PASSWORD@localhost:5433/bicycle"
+export BDD_API_URL=http://localhost:8001
+pytest backend/tests/db_functions
+expired_cookie=$(python backend/test_support/expired_session.py)
+(cd scenarios && behave features/account_access.feature -D api_base_url=http://localhost:8001 -D expired_session_cookie="$expired_cookie")
+```
+
+The fixture creates an independent account over HTTP, then signs and encrypts a token with a past expiry using the isolated backend's keys. The throttling case waits for the actual 60-second window. The clock driver accepts a UTC timestamp, or `freeze <timestamp>`, and `reset` or `restore`. Invoke it using the activated environment and `BDD_MIGRATION_DATABASE_URL`. It replaces the dedicated database's decision-clock function using migration credentials. Both API session decisions and database business decisions use this function. Run controlled-clock scenarios serially and restore the clock after each. Product HTTP routes expose no clock control.
+
+All data in the isolated environment can be removed with `docker compose -p bicycle-bdd -f compose.yaml -f compose.bdd.yaml down -v` when finished.
