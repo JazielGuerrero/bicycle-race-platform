@@ -1,4 +1,4 @@
-"""Provision independent lifecycle-only cancellation fixtures through HTTP."""
+"""Provision independent cancellation fixtures through HTTP."""
 import argparse
 import json
 import sys
@@ -10,6 +10,7 @@ import httpx
 # Reuse the valid PDF supplied by the existing cancellation scenarios.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scenarios/features/steps"))
 from edition_cancellation_steps import SETUP
+from registration_fixtures import clock
 
 
 PHASES = {
@@ -17,6 +18,7 @@ PHASES = {
     "confirmed after start": "2027-07-21T00:00:00Z",
     "at registration deadline": "2027-07-06T00:00:00Z",
     "confirmed before start without cancellation": "2027-07-07T00:00:00Z",
+    "prepared results": "2027-07-21T00:00:00Z",
 }
 
 
@@ -28,9 +30,12 @@ def data(response, status):
 
 def provision(api_url, clock_file):
     # Exactly seven days before the deadline, with both processes using this clock.
-    temporary_clock = clock_file.with_name(clock_file.name + ".next")
-    temporary_clock.write_text("2027-06-29 00:00:00\n", encoding="ascii")
-    temporary_clock.replace(clock_file)
+    if clock_file is None:
+        clock("2027-06-29T00:00:00Z")
+    else:
+        temporary_clock = clock_file.with_name(clock_file.name + ".next")
+        temporary_clock.write_text("2027-06-29 00:00:00\n", encoding="ascii")
+        temporary_clock.replace(clock_file)
     fixtures = {}
     for phase, instant in PHASES.items():
         credentials = {"email": f"{uuid4()}@example.test", "password": "CedarCircuit2027!"}
@@ -61,13 +66,26 @@ def provision(api_url, clock_file):
                 "edition_identifier": edition["identifier"],
                 "scenario_time": instant,
             }
+            if phase == "prepared results":
+                lead_credentials = {"email": f"{uuid4()}@example.test", "password": "CedarCircuit2027!"}
+                with httpx.Client(base_url=owner.base_url, timeout=10) as lead:
+                    data(lead.post("users", json={**lead_credentials, "role": "team_lead", "name": "Alex Doe"}), 201)
+                    data(lead.post("sessions", json=lead_credentials), 201)
+                    team = data(lead.post("teams", json={"name": "Blue Heron Cycling"}), 201)
+                    rider = data(lead.post("riders", json={"name": "John Doe"}), 201)
+                    data(lead.put(f"teams/{team['identifier']}/roster-memberships/{rider['identifier']}"), 201)
+                    data(lead.post(path + "/entries", json={
+                        "team_identifier": team["identifier"],
+                        "selected_rider_identifiers": [rider["identifier"]],
+                    }), 201)
+                fixtures[phase]["lead"] = lead_credentials
     return fixtures
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("api_url")
-    parser.add_argument("clock_file", type=Path)
+    parser.add_argument("clock_file", type=Path, nargs="?", help="Omit to use the database test clock")
     parser.add_argument("manifest", type=Path)
     args = parser.parse_args()
     args.manifest.write_text(json.dumps(provision(args.api_url, args.clock_file), indent=2) + "\n")
