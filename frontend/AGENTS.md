@@ -161,6 +161,8 @@ Prefer implementing small functionality internally when it can be done reliably 
 
 ### Whitelist
 
+- `prettier`, `eslint`, `typescript-eslint` — development-only tools for the required local formatting and TypeScript lint gates introduced with the frontend foundation; no runtime dependency changes.
+
 - `@lobehub/editor` — explicitly requested for PD-112 to replace the chat textarea with Lobe ChatInput and Editor; uses the existing Preact compatibility aliases.
 
 - `remark-gfm` — WOR-240 Markdown table parsing for the existing `react-markdown` Chat renderer; avoids a custom Markdown parser and retains HTML filtering.

@@ -12,7 +12,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for approved lifecycle, ownership, publi
 
 ## Current implementation
 
-The backend provides account and session management, Organiser and Team Lead profiles, Edition lifecycle, Team participation, supporting PDFs and public results. See [backend setup and tests](backend/README.md) for Compose startup, migrations, demonstration credentials and the full HTTP acceptance runner. The frontend remains an empty mount point.
+The backend provides account and session management, Organiser and Team Lead profiles, Edition lifecycle, Team participation, supporting PDFs and public results. See [backend setup and tests](backend/README.md) for Compose startup, migrations, demonstration credentials and the full HTTP acceptance runner. The frontend provides the SPA shell and account access. See [frontend setup](frontend/README.md).
 
 ## Testing policy
 
