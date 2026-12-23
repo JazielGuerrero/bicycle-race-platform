@@ -147,6 +147,20 @@ export const scheduleOptions = (local: string, zone: string) => {
       );
     });
 };
+
+export const scheduleError = (start: string, end: string, zone: string) => {
+  if (!start || !end) return "";
+  if (Date.parse(end) === Date.parse(start)) {
+    const time = localTime(start, zone).slice(11);
+    return `Both times are ${time}. Enter a later end time on the same date.`;
+  }
+  if (Date.parse(end) <= Date.parse(start))
+    return "Scheduled end must be later than scheduled start.";
+  if (localTime(start, zone).slice(0, 10) !== localTime(end, zone).slice(0, 10))
+    return "Scheduled start and end must fall on the same local calendar date.";
+  return "";
+};
+
 export const publicationIssues = (edition: Edition, now = Date.now()) => {
   const missing = [
     [edition.edition_year, "Year"],

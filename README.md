@@ -4,7 +4,7 @@ A proof of concept for managing one-day bicycle race Editions, Team participatio
 
 ## Run the app
 
-The current Compose configuration starts PostgreSQL, applies migrations, loads fictional demonstration data and starts the FastAPI backend. The frontend currently runs separately with Node.js. The assignment's single-command startup for the entire application remains part of the final integration task.
+The Compose configuration starts PostgreSQL, applies migrations, loads fictional demonstration data, starts the FastAPI backend and serves the built frontend with a same-origin API proxy.
 
 From the repository root, with Docker and Docker Compose installed, run:
 
@@ -19,15 +19,7 @@ docker compose up --build
 
 These commands also require OpenSSL. Retain the generated secrets for subsequent starts. The API base URL is <http://localhost:8000/api/v1/>. The [API contract](docs/api.md) provides endpoint and request examples.
 
-In a separate terminal, with Node.js and npm installed:
-
-```sh
-cd frontend
-npm ci
-npm run dev
-```
-
-Open the local URL printed by Vite. API requests are proxied to the backend on port 8000.
+Open <http://localhost:5173> to use the application. For frontend development with Node.js, see the frontend setup below.
 
 See [backend setup](backend/README.md) and [frontend setup](frontend/README.md) for further details.
 

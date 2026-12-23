@@ -18,6 +18,7 @@ import { downloadSetup, formatDate, type Edition } from "../../state/editions";
 import {
   organiserResource,
   localTime,
+  scheduleError,
   scheduleOptions,
   pdfError,
   publicationIssues,
@@ -192,15 +193,8 @@ const ManageEdition = ({ identifier }: Props) => {
         "Choose valid local times, including an offset for ambiguous times.";
       return;
     }
-    if (
-      startValue &&
-      endValue &&
-      (Date.parse(endValue) <= Date.parse(startValue) ||
-        start.value.slice(0, 10) !== end.value.slice(0, 10))
-    ) {
-      error.value = "End must be later than start on the same local date.";
-      return;
-    }
+    error.value = scheduleError(startValue, endValue, zone.value || "UTC");
+    if (error.value) return;
     const body: Setup = {
       name: name.value.trim(),
       responsible_organiser_identifier: identity.value || null,
@@ -412,6 +406,10 @@ const ManageEdition = ({ identifier }: Props) => {
                   Create responsible Organiser
                 </Button>
                 <Typography.Heading level={3}>Schedule</Typography.Heading>
+                <p className="text-muted text-sm">
+                  Choose the same date and enter different times (24-hour
+                  HH:mm:ss), with the end time later than the start.
+                </p>
                 <Select
                   value={zone.value || "unset"}
                   isDisabled={pending.value}

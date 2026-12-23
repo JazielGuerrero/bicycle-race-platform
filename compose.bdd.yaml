@@ -7,3 +7,5 @@ services:
   migrate:
     environment:
       DEMO_SEED: "false"
+  frontend:
+    profiles: [frontend]

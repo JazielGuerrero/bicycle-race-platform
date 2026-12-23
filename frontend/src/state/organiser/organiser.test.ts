@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { organiserResource, publicationIssues, scheduleOptions } from "./index";
+import {
+  organiserResource,
+  publicationIssues,
+  scheduleError,
+  scheduleOptions,
+} from "./index";
 import type { Edition } from "../editions";
 
 describe("Edition setup", () => {
@@ -12,6 +17,21 @@ describe("Edition setup", () => {
     expect(scheduleOptions("2027-07-20T09:00", "Europe/Paris")).toEqual([
       "2027-07-20T09:00:00+02:00",
     ]);
+  });
+  it("validates the elapsed time and local date independently", () => {
+    const zone = "America/Santo_Domingo";
+    const start = "2027-07-20T22:00:00Z";
+    expect(scheduleError(start, "2027-07-21T02:00:00Z", zone)).toBe("");
+    expect(scheduleError(start, "2027-07-21T04:00:00Z", zone)).toBe(
+      "Scheduled start and end must fall on the same local calendar date.",
+    );
+    expect(scheduleError(start, start, zone)).toBe(
+      "Both times are 18:00:00. Enter a later end time on the same date.",
+    );
+    expect(scheduleError(start, "2027-07-20T21:00:00Z", zone)).toBe(
+      "Scheduled end must be later than scheduled start.",
+    );
+    expect(scheduleError(start, "", zone)).toBe("");
   });
   it("permits publication at exactly seven days before the deadline", () => {
     const edition = {

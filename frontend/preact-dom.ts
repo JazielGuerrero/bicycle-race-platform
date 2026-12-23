@@ -11,8 +11,9 @@ export {
   version,
 } from "preact/compat";
 
-// React Aria builds collections in a virtual document that implements
-// createElement but omits createElementNS, which Preact 11 uses for portals.
+// React Aria's virtual collection document lacks createElementNS and
+// createTextNode, and its virtual elements lack remove(). Preact 11 uses
+// these DOM methods when rendering and unmounting collection portals.
 export const createPortal = (
   children: ComponentChildren,
   container: Element | DocumentFragment,
@@ -23,10 +24,33 @@ export const createPortal = (
     typeof owner.createElementNS !== "function" &&
     typeof owner.createElement === "function"
   ) {
+    const createVirtualNode = (name: string) => {
+      const node = owner.createElement(name);
+      if (typeof node.remove !== "function") {
+        Object.defineProperty(node, "remove", {
+          value: () => node.parentNode?.removeChild(node),
+          configurable: true,
+        });
+      }
+      return node;
+    };
     Object.defineProperty(owner, "createElementNS", {
-      value: (_namespace: string, name: string) => owner.createElement(name),
+      value: (_namespace: string, name: string) => createVirtualNode(name),
       configurable: true,
     });
+    if (typeof owner.createTextNode !== "function") {
+      Object.defineProperty(owner, "createTextNode", {
+        value: (data: string) =>
+          // Keep text in the virtual tree for Preact's reconciliation, while
+          // excluding it from React Aria's collection items and sibling keys.
+          Object.assign(createVirtualNode("#text"), {
+            nodeType: 3,
+            data,
+            isHidden: true,
+          }),
+        configurable: true,
+      });
+    }
   }
   return preactCreatePortal(children, container);
 };
