@@ -23,3 +23,12 @@ class PostgresProfiles:
 
     def roster(self, actor, team_identifier):
         return self.gateway.call("list_roster_members", UUID(actor["identifier"]), team_identifier)
+
+    def owned_entries(self, actor):
+        return self.gateway.call("list_owned_entries", UUID(actor["identifier"]))
+
+    def edition_entries(self, actor, identifier):
+        return self.gateway.call("read_draft_entries", UUID(actor["identifier"]), identifier)
+
+    def reject_draft_registration(self, actor, identifier):
+        return self.gateway.call("reject_draft_registration", UUID(actor["identifier"]), identifier)

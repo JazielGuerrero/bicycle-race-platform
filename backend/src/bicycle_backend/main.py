@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+import os
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -13,6 +14,10 @@ from .features.editions.controller import router as editions_router
 from .features.editions.infrastructure.profiles import PostgresProfiles as EditionProfiles
 from .features.participation.controller import router as participation_router
 from .features.participation.infrastructure.profiles import PostgresProfiles as ParticipationProfiles
+from .features.attachments.controller import router as attachments_router
+from .features.attachments.infrastructure.documents import PostgresSetupDocuments
+from .features.editions.infrastructure.drafts import PostgresEditions
+from .shared.documents import PrivateFiles
 from .shared.actors import SessionTokens
 from .shared.config import Settings
 from .shared.database.gateway import Gateway
@@ -30,6 +35,10 @@ async def lifespan(app):
         app.state.accounts = PostgresAccounts(gateway)
         app.state.editions_profiles = EditionProfiles(gateway)
         app.state.participation_profiles = ParticipationProfiles(gateway)
+        files = PrivateFiles(os.environ.get("ATTACHMENT_DIRECTORY", "private-attachments"))
+        files.clean_unreferenced(gateway.call("active_attachment_identifiers"))
+        app.state.editions = PostgresEditions(gateway, files)
+        app.state.setup_documents = PostgresSetupDocuments(gateway, files)
         app.state.events = InProcessDispatcher()
         yield
 
@@ -51,6 +60,10 @@ async def http_error(request, exc):
 @app.exception_handler(Error)
 @app.exception_handler(PoolTimeout)
 async def database_error(request, exc):
+    if isinstance(exc, errors.RaiseException):
+        return error(409, "Edition setup or transition is locked")
+    if isinstance(exc, errors.InvalidParameterValue):
+        return error(422, str(exc.diag.message_primary))
     if isinstance(exc, errors.UniqueViolation):
         return error(409, "Email already registered")
     if isinstance(exc, errors.NoDataFound):
@@ -69,5 +82,5 @@ async def unexpected_error(request, exc):
     return error(500, "Unexpected server failure")
 
 
-for router in (auth_router, editions_router, participation_router):
+for router in (auth_router, editions_router, participation_router, attachments_router):
     app.include_router(router, prefix="/api/v1")

@@ -8,6 +8,7 @@ version = "0.0.0"
 description = "FastAPI backend for the bicycle race platform"
 requires-python = ">=3.12"
 dependencies = [
+  "python-multipart>=0.0.20,<1",
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
   "psycopg[binary,pool]>=3.2,<4",

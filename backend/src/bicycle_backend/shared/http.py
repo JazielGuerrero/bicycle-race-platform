@@ -18,3 +18,14 @@ async def body(request: Request, model, media_type="application/json"):
         return model.model_validate(value)
     except ValidationError:
         raise HTTPException(422, "Invalid fields")
+
+
+def resource_identifier(value):
+    from uuid import UUID
+    try:
+        identifier = UUID(value)
+        if str(identifier) == value:
+            return identifier
+    except ValueError:
+        pass
+    raise HTTPException(404, "Resource not found")

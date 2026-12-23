@@ -100,3 +100,22 @@ def associate_rider(team_identifier: str, rider_identifier: str, actor=Depends(a
 def read_roster(team_identifier: str, actor=Depends(authorized), store: Profiles = Depends(profiles)):
     return response(store.roster(actor, profile_identifier(team_identifier)),
                     **{"Cache-Control": "no-store"})
+
+
+@router.get("/me/entries")
+def owned_entries(actor=Depends(authorized), store: Profiles = Depends(profiles)):
+    return response(store.owned_entries(actor), **{"Cache-Control": "no-store"})
+
+
+@router.get("/editions/{edition_identifier}/entries")
+def edition_entries(edition_identifier: str, actor=Depends(current_actor),
+                    store: Profiles = Depends(profiles)):
+    require_role(actor, "organiser")
+    return response(store.edition_entries(actor, profile_identifier(edition_identifier)),
+                    **{"Cache-Control": "no-store"})
+
+
+@router.post("/editions/{edition_identifier}/entries")
+def register_entry(edition_identifier: str, actor=Depends(authorized),
+                   store: Profiles = Depends(profiles)):
+    store.reject_draft_registration(actor, profile_identifier(edition_identifier))
