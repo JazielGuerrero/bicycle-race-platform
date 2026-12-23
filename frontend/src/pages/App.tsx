@@ -6,6 +6,7 @@ import { LocationProvider, useLocation } from "preact-iso";
 import { useEffect } from "preact/hooks";
 import { CalendarPage } from "./editions/CalendarPage";
 import { EditionPage } from "./editions/EditionPage";
+import { OrganiserPage } from "./organiser/OrganiserPage";
 import { Header } from "../components/Header";
 import { AccountForm } from "../features/account/AccountForm";
 import { ACCOUNT } from "../state/account";
@@ -143,9 +144,13 @@ const Shell = () => {
         ) : route ? (
           ACCOUNT.state.user.value ? (
             ACCOUNT.state.user.value.role === route.role ? (
-              <Typography.Heading level={1} tabIndex={-1}>
-                {route.title}
-              </Typography.Heading>
+              route.role === "organiser" ? (
+                <OrganiserPage path={location.path} />
+              ) : (
+                <Typography.Heading level={1} tabIndex={-1}>
+                  {route.title}
+                </Typography.Heading>
+              )
             ) : (
               <>
                 <Typography.Heading level={1} tabIndex={-1}>

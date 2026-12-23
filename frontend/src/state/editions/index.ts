@@ -11,6 +11,7 @@ export type EditionStatus =
 export interface Edition {
   identifier: string;
   name: string;
+  owner_user_identifier?: string;
   type: "one_day";
   status: EditionStatus;
   edition_year?: number;

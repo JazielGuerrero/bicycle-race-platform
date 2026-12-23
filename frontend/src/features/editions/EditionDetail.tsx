@@ -126,6 +126,11 @@ const EditionDetail = ({ identifier }: Props) => {
                 One-day race
               </p>
             </div>
+            {resource.state.value.owner_user_identifier ===
+              ACCOUNT.state.user.value?.identifier &&
+              ACCOUNT.state.user.value?.role === "organiser" && (
+                <a href={"/organiser/editions/" + identifier}>Manage Edition</a>
+              )}
             <div className="grid gap-4 lg:grid-cols-3">
               <Card className="min-w-0 gap-3 p-4 lg:col-start-3 lg:row-start-1 lg:self-start">
                 <Typography.Heading level={2}>
