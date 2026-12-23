@@ -88,3 +88,18 @@ waiting until a wall-clock timestamp is insufficient to test exact equality at
 scheduled start. No runtime API clock override is used. The scaffold does not
 yet supply this isolated clock controller. Missing clock configuration fails
 the precondition explicitly.
+
+### Edition completion tests
+
+Run `behave features/edition_completion.feature -D api_base_url=http://localhost:8000 -D completion_clock_command=/path/to/test-clock-driver`.
+The command is a test harness dependency for an isolated backend/database, with
+`freeze <UTC ISO-8601 timestamp>` and `restore` operations. Freeze must hold
+the server's authoritative deadline clock at exactly the supplied instant until
+the next command. Restore must return the harness to its ordinary clock. No
+HTTP clock override is involved. Each scenario creates unique accounts and
+Edition data through the documented API. The before/at-start cases rewind the
+test clock after preparation to isolate the strict start prerequisite while
+retaining the recorded results and PDF. Run these cases serially against an
+isolated backend. A missing clock driver fails the scenario explicitly.
+
+The scaffold currently provides neither the domain endpoints nor a clock driver.
